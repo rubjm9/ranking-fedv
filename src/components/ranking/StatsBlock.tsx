@@ -16,72 +16,50 @@ export interface StatsBlockProps {
   useLogoAsBackground?: boolean
 }
 
+/** Acento del icono por indicador; se mantiene la prop `color` heredada. */
+const TONE: Record<string, string> = {
+  blue: 'bg-brand-subtle text-brand-strong',
+  yellow: 'bg-gold-subtle text-gold',
+  green: 'bg-success-subtle text-up',
+  purple: 'bg-brand-subtle text-brand-strong',
+  orange: 'bg-accent-50 text-accent-600 dark:bg-accent-950/60 dark:text-accent-300',
+  red: 'bg-accent-50 text-accent-600 dark:bg-accent-950/60 dark:text-accent-300',
+}
+
+/**
+ * Tesela de destacado del ranking (líder, revelación, subida…): etiqueta,
+ * equipo protagonista con su escudo y la cifra que lo justifica.
+ */
 const StatsBlock: React.FC<StatsBlockProps> = ({
   title,
   value,
   subtitle,
   icon: Icon,
+  color = 'blue',
   logo,
   teamName,
   tooltip,
-  useLogoAsBackground = false,
 }) => {
-  const textoSobreLogo = useLogoAsBackground && !!logo
+  const hasTeam = !!teamName && typeof value === 'string' && value !== 'N/A'
 
   return (
-    <div className="relative group h-full flex flex-col">
-      <div className="bg-surface rounded-lg border border-line shadow-sm relative overflow-hidden h-full flex flex-col">
-        {useLogoAsBackground && logo && (
-          <div
-            className="absolute inset-0 opacity-20 dark:opacity-15 pointer-events-none rounded-lg overflow-hidden"
-            style={{
-              backgroundImage: `url(${logo})`,
-              backgroundRepeat: 'no-repeat',
-              backgroundPosition: 'center center',
-              backgroundSize: 'cover',
-            }}
-          />
-        )}
-        <div className="relative z-20 bg-surface/60 backdrop-blur-md px-4 py-2 border-b border-line/50 rounded-t-lg">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-medium text-content-muted uppercase tracking-wide">{title}</h3>
-            {tooltip && <Tooltip content={tooltip} />}
-          </div>
-        </div>
-        {!useLogoAsBackground && (
-          <div className="absolute top-1/2 right-3 transform -translate-y-1/2 z-10">
-            {logo && teamName ? (
-              <TeamLogo name={teamName} logo={logo} size="md" />
-            ) : (
-              <Icon className="w-4 h-4 opacity-40" />
-            )}
-          </div>
-        )}
-        <div
-          className={cn(
-            'relative z-10 p-4 pt-3 flex-1 flex flex-col justify-end',
-            textoSobreLogo &&
-              'bg-gradient-to-t from-surface via-surface/80 to-transparent dark:from-surface dark:via-surface/90'
-          )}
-        >
-          <p
-            className={cn(
-              'text-lg font-bold text-content break-words line-clamp-2 leading-tight',
-              textoSobreLogo &&
-                '[text-shadow:0_0_4px_rgba(255,255,255,0.9),0_0_8px_rgba(255,255,255,0.7)] dark:[text-shadow:none]'
-            )}
-          >
+    <div className="group relative flex h-full min-w-[11.5rem] snap-start flex-col rounded-2xl border border-line/70 bg-surface p-4 shadow-raised transition-[box-shadow,border-color] duration-300 hover:border-line-strong hover:shadow-lifted">
+      <div className="flex items-start justify-between gap-2">
+        <span className="flex min-w-0 items-start gap-1 pt-1">
+          <h3 className="eyebrow line-clamp-2 leading-snug">{title}</h3>
+          {tooltip && <Tooltip content={tooltip} className="-my-3.5 -ml-2" />}
+        </span>
+        <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', TONE[color] || TONE.blue)}>
+          <Icon className="h-3.5 w-3.5" />
+        </span>
+      </div>
+      <div className="mt-3 flex flex-1 items-end gap-2.5">
+        {hasTeam && <TeamLogo name={teamName!} logo={logo || undefined} size="sm" />}
+        <div className="min-w-0 flex-1">
+          <p className="num line-clamp-2 break-words font-display text-[1.0625rem] font-bold leading-tight tracking-tight text-content">
             {value}
           </p>
-          <p
-            className={cn(
-              'text-[10px] text-content-subtle mt-1 leading-tight line-clamp-3 break-words',
-              textoSobreLogo &&
-                '[text-shadow:0_0_2px_rgba(255,255,255,0.8),0_0_4px_rgba(255,255,255,0.6)] dark:[text-shadow:none]'
-            )}
-          >
-            {subtitle}
-          </p>
+          <p className="num mt-0.5 line-clamp-2 break-words text-xs text-content-subtle">{subtitle}</p>
         </div>
       </div>
     </div>

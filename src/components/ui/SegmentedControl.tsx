@@ -111,8 +111,10 @@ function SegmentedControl<T extends string>({
             : 'bg-surface shadow-[0_1px_2px_rgb(15_23_42/0.08),0_2px_8px_-2px_rgb(15_23_42/0.08)] ring-1 ring-line/60 dark:bg-surface-raised'
         )}
       />
-      {options.map((opt) => {
+      {options.map((opt, index) => {
         const active = opt.value === value
+        // Sin opción activa, la primera recibe el foco del tabulador.
+        const focusable = active || (index === 0 && !options.some((o) => o.value === value))
         const Icon = opt.icon
         return (
           <button
@@ -123,7 +125,7 @@ function SegmentedControl<T extends string>({
             aria-checked={active}
             aria-label={opt.ariaLabel}
             data-value={opt.value}
-            tabIndex={active ? 0 : -1}
+            tabIndex={focusable ? 0 : -1}
             disabled={opt.disabled}
             onClick={() => onChange(opt.value)}
             className={cn(

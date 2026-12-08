@@ -1,11 +1,31 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
-import { Trophy, Medal, TrendingUp, TrendingDown, UsersRound, Shield, Calendar, RefreshCw, BarChart3, LineChart, Star, MapPin, ChevronRight, Info } from 'lucide-react'
+import {
+  Trophy,
+  Medal,
+  TrendingUp,
+  TrendingDown,
+  UsersRound,
+  BarChart3,
+  LineChart,
+  Star,
+  MapPin,
+  LayoutList,
+  Table2,
+  ChevronDown as ChevronDownIcon,
+  ChevronUp as ChevronUpIcon,
+} from 'lucide-react'
 import hybridRankingService from '@/services/hybridRankingService'
 import { supabase } from '@/services/supabaseService'
 import TeamLogo from '@/components/ui/TeamLogo'
-import RankingTabNav from '@/components/ranking/RankingTabNav'
+import RankingControlBar from '@/components/ranking/RankingControlBar'
+import RankingMetaStats from '@/components/ranking/RankingMetaStats'
+import SegmentedControl from '@/components/ui/SegmentedControl'
+import Button from '@/components/ui/Button'
+import ErrorState from '@/components/ui/ErrorState'
+import { slugToAxes, rankingShortLabel } from '@/constants/rankingNav'
+import { formatSeason as formatSeasonLabel } from '@/utils/format'
 import RankingPageHeader from '@/components/ranking/RankingPageHeader'
 import StatsBlock from '@/components/ranking/StatsBlock'
 import RankingSummaryView from '@/components/ranking/RankingSummaryView'
@@ -18,15 +38,11 @@ import dynamicRankingService from '@/services/dynamicRankingService'
 import teamSeasonRankingsService from '@/services/teamSeasonRankingsService'
 import RankingTable from '@/components/ranking/RankingTable'
 import CollapsibleRows from '@/components/ranking/CollapsibleRows'
-import ViewModeToggle from '@/components/ui/ViewModeToggle'
 import ShareButton from '@/components/ui/ShareButton'
 import { useMostRecentSeasons } from '@/hooks/useMostRecentSeasons'
 import { useViewMode } from '@/hooks/useViewMode'
 import { getRankingReferenceSeason, formatPoints, formatInteger, formatPercent } from '@/utils/rankingCalculations'
-import {
-  getTeamDisplayNameForCategory,
-  TEAM_RANKING_NAME_SELECT,
-} from '@/utils/teamNames'
+import { getTeamDisplayNameForCategory, TEAM_RANKING_NAME_SELECT } from '@/utils/teamNames'
 import { usePageMeta } from '@/hooks/usePageMeta'
 import { buildRankingPageDescription, buildRankingPageTitle } from '@/utils/seoTitles'
 import { useUrlState } from '@/hooks/useUrlState'
@@ -36,8 +52,8 @@ import { IconBeach, IconGrass } from '@/components/ui/SurfaceIcons'
 interface SimpleChartProps {
   data: any[]
   type: 'points' | 'positions'
-  hoveredPoint: { team: any, point: any, x: number, y: number } | null
-  setHoveredPoint: (point: { team: any, point: any, x: number, y: number } | null) => void
+  hoveredPoint: { team: any; point: any; x: number; y: number } | null
+  setHoveredPoint: (point: { team: any; point: any; x: number; y: number } | null) => void
 }
 
 const SimpleChart: React.FC<SimpleChartProps> = ({ data, type, hoveredPoint, setHoveredPoint }) => {
@@ -51,18 +67,18 @@ const SimpleChart: React.FC<SimpleChartProps> = ({ data, type, hoveredPoint, set
   const padding = 60
 
   // Obtener todas las temporadas únicas
-  const allSeasons = Array.from(new Set(data.flatMap(team => team.data.map((d: any) => d.season)))).sort()
-  
+  const allSeasons = Array.from(new Set(data.flatMap((team) => team.data.map((d: any) => d.season)))).sort()
+
   // Calcular escalas
   let maxValue = 0
   let minValue = 0
-  
+
   if (type === 'points') {
-    maxValue = Math.max(...data.flatMap(team => team.data.map((d: any) => d.points)))
-    minValue = Math.min(...data.flatMap(team => team.data.map((d: any) => d.points)))
+    maxValue = Math.max(...data.flatMap((team) => team.data.map((d: any) => d.points)))
+    minValue = Math.min(...data.flatMap((team) => team.data.map((d: any) => d.points)))
   } else {
-    maxValue = Math.max(...data.flatMap(team => team.data.map((d: any) => d.position)))
-    minValue = Math.min(...data.flatMap(team => team.data.map((d: any) => d.position)))
+    maxValue = Math.max(...data.flatMap((team) => team.data.map((d: any) => d.position)))
+    minValue = Math.min(...data.flatMap((team) => team.data.map((d: any) => d.position)))
   }
 
   const xScale = (index: number) => padding + (index * (width - 2 * padding)) / (allSeasons.length - 1)
@@ -88,9 +104,16 @@ const SimpleChart: React.FC<SimpleChartProps> = ({ data, type, hoveredPoint, set
     <div className="w-full overflow-x-auto relative">
       <svg width={width} height={height} className="border border-line rounded-lg">
         {/* Ejes */}
-        <line x1={padding} y1={height - padding} x2={width - padding} y2={height - padding} stroke={chart.axisLine} strokeWidth="2" />
+        <line
+          x1={padding}
+          y1={height - padding}
+          x2={width - padding}
+          y2={height - padding}
+          stroke={chart.axisLine}
+          strokeWidth="2"
+        />
         <line x1={padding} y1={padding} x2={padding} y2={height - padding} stroke={chart.axisLine} strokeWidth="2" />
-        
+
         {/* Etiquetas del eje X */}
         {allSeasons.map((season, index) => (
           <text
@@ -103,44 +126,44 @@ const SimpleChart: React.FC<SimpleChartProps> = ({ data, type, hoveredPoint, set
             {season}
           </text>
         ))}
-        
+
         {/* Etiquetas del eje Y */}
-        {type === 'positions' ? (
-          // Para posiciones: mostrar de menor a mayor (1, 2, 3, etc.)
-          [minValue, Math.round((maxValue + minValue) / 2), maxValue].map((value, index) => (
-            <text
-              key={index}
-              x={padding - 10}
-              y={yScale(value) + 4}
-              textAnchor="end"
-              className="text-xs fill-slate-600"
-            >
-              {formatInteger(value)}
-            </text>
-          ))
-        ) : (
-          // Para puntos: mostrar de mayor a menor
-          [maxValue, (maxValue + minValue) / 2, minValue].map((value, index) => (
-            <text
-              key={index}
-              x={padding - 10}
-              y={yScale(value) + 4}
-              textAnchor="end"
-              className="text-xs fill-slate-600"
-            >
-              {formatInteger(value)}
-            </text>
-          ))
-        )}
-        
+        {type === 'positions'
+          ? // Para posiciones: mostrar de menor a mayor (1, 2, 3, etc.)
+            [minValue, Math.round((maxValue + minValue) / 2), maxValue].map((value, index) => (
+              <text
+                key={index}
+                x={padding - 10}
+                y={yScale(value) + 4}
+                textAnchor="end"
+                className="text-xs fill-slate-600"
+              >
+                {formatInteger(value)}
+              </text>
+            ))
+          : // Para puntos: mostrar de mayor a menor
+            [maxValue, (maxValue + minValue) / 2, minValue].map((value, index) => (
+              <text
+                key={index}
+                x={padding - 10}
+                y={yScale(value) + 4}
+                textAnchor="end"
+                className="text-xs fill-slate-600"
+              >
+                {formatInteger(value)}
+              </text>
+            ))}
+
         {/* Líneas de equipos */}
         {data.map((team, teamIndex) => {
-          const points = team.data.map((d: any) => ({
-            x: xScale(allSeasons.indexOf(d.season)),
-            y: yScale(type === 'points' ? d.points : d.position),
-            season: d.season,
-            value: type === 'points' ? d.points : d.position
-          })).filter((p: any) => !isNaN(p.x) && !isNaN(p.y))
+          const points = team.data
+            .map((d: any) => ({
+              x: xScale(allSeasons.indexOf(d.season)),
+              y: yScale(type === 'points' ? d.points : d.position),
+              season: d.season,
+              value: type === 'points' ? d.points : d.position,
+            }))
+            .filter((p: any) => !isNaN(p.x) && !isNaN(p.y))
 
           if (points.length < 2) return null
 
@@ -198,65 +221,69 @@ const SimpleChart: React.FC<SimpleChartProps> = ({ data, type, hoveredPoint, set
           )
         })}
       </svg>
-      
+
       {/* Tooltip flotante */}
       {hoveredPoint && (
-        <div 
+        <div
           className="absolute bg-slate-900 text-white text-xs rounded-lg px-3 py-2 shadow-lg pointer-events-none z-10"
           style={{
             left: Math.max(10, Math.min(hoveredPoint.x - 60, width - 120)),
             top: Math.max(10, hoveredPoint.y - 50),
-            transform: hoveredPoint.x < 60 ? 'none' : 'translateX(-50%)'
+            transform: hoveredPoint.x < 60 ? 'none' : 'translateX(-50%)',
           }}
         >
           <div className="font-semibold">{hoveredPoint.team.team_name}</div>
-          <div>{hoveredPoint.point.season}: {type === 'points' ? formatPoints(hoveredPoint.point.value, 1) : formatInteger(hoveredPoint.point.value)}{type === 'points' ? ' pts' : 'º'}</div>
+          <div>
+            {hoveredPoint.point.season}:{' '}
+            {type === 'points' ? formatPoints(hoveredPoint.point.value, 1) : formatInteger(hoveredPoint.point.value)}
+            {type === 'points' ? ' pts' : 'º'}
+          </div>
         </div>
       )}
     </div>
   )
 }
 
-const VALID_CATEGORY_TABS = ['beach_mixed', 'beach_open', 'beach_women', 'grass_mixed', 'grass_open', 'grass_women'] as const
-
-type CombinedType = 'all' | 'beach' | 'grass' | 'mixed' | 'open' | 'women'
-
-/** Las seis modalidades que suma el ranking global. */
-const TODAS_LAS_MODALIDADES = [
+const VALID_CATEGORY_TABS = [
   'beach_mixed',
   'beach_open',
   'beach_women',
   'grass_mixed',
   'grass_open',
   'grass_women',
-]
+] as const
+
+type CombinedType = 'all' | 'beach' | 'grass' | 'mixed' | 'open' | 'women'
+
+/** Las seis modalidades que suma el ranking global. */
+const TODAS_LAS_MODALIDADES = ['beach_mixed', 'beach_open', 'beach_women', 'grass_mixed', 'grass_open', 'grass_women']
 
 const SLUG_TO_TAB: Record<string, string> = {
-  'resumen': 'summary',
-  'summary': 'summary',
+  resumen: 'summary',
+  summary: 'summary',
   'beach-mixed': 'beach_mixed',
   'beach-women': 'beach_women',
   'beach-open': 'beach_open',
   'grass-mixed': 'grass_mixed',
   'grass-women': 'grass_women',
   'grass-open': 'grass_open',
-  'general': 'general',
-  'playa': 'general',
-  'cesped': 'general',
-  'mixto': 'general',
-  'open': 'general',
-  'women': 'general',
+  general: 'general',
+  playa: 'general',
+  cesped: 'general',
+  mixto: 'general',
+  open: 'general',
+  women: 'general',
 }
 
 type DetailedViewMode = 'ranking' | 'historical' | 'clubs' | 'analysis' | 'advanced'
 
 const SLUG_TO_COMBINED: Record<string, CombinedType> = {
-  'general': 'all',
-  'playa': 'beach',
-  'cesped': 'grass',
-  'mixto': 'mixed',
-  'open': 'open',
-  'women': 'women',
+  general: 'all',
+  playa: 'beach',
+  cesped: 'grass',
+  mixto: 'mixed',
+  open: 'open',
+  women: 'women',
 }
 
 /**
@@ -304,10 +331,7 @@ const COMBINED_HERO_LABELS: Record<Exclude<CombinedType, 'all'>, string> = {
 }
 
 /** Título del H1 según pestaña activa y subtipo de ranking combinado. */
-const resolveRankingHeroTitle = (
-  activeTab: RankingActiveTab,
-  selectedCombinedType: CombinedType
-): string => {
+const resolveRankingHeroTitle = (activeTab: RankingActiveTab, selectedCombinedType: CombinedType): string => {
   if (activeTab === 'summary') return 'Ranking FEDV'
   if (activeTab === 'general') {
     if (selectedCombinedType === 'all') return 'Ranking general'
@@ -353,8 +377,8 @@ const getAllAvailableSeasonsFromData = (data: any[]) => {
   if (!data || data.length === 0) return []
 
   const seasonsSet = new Set<string>()
-  data.forEach(team => {
-    Object.keys(team?.season_breakdown || {}).forEach(season => {
+  data.forEach((team) => {
+    Object.keys(team?.season_breakdown || {}).forEach((season) => {
       seasonsSet.add(season)
     })
   })
@@ -397,17 +421,20 @@ const buildOutOfRankingTeams = (
 ) => {
   const referenceSeasons = buildReferenceSeasons(referenceSeason)
   const coefficients = [1.0, 0.8, 0.5, 0.2]
-  const teamMap = new Map<string, {
-    team_id: string
-    team_name: string
-    region_name: string
-    location?: string | null
-    logo?: string | null
-    season_breakdown: Record<string, { base_points: number; weighted_points: number; coefficient: number }>
-    total_points: number
-    last_active_season: string
-    historical_points: number
-  }>()
+  const teamMap = new Map<
+    string,
+    {
+      team_id: string
+      team_name: string
+      region_name: string
+      location?: string | null
+      logo?: string | null
+      season_breakdown: Record<string, { base_points: number; weighted_points: number; coefficient: number }>
+      total_points: number
+      last_active_season: string
+      historical_points: number
+    }
+  >()
 
   rows.forEach((row) => {
     const teamId = row.team_id as string
@@ -452,10 +479,7 @@ const buildOutOfRankingTeams = (
     team.total_points += weightedPoints
     team.historical_points += basePoints
 
-    if (
-      parseInt(season.split('-')[0], 10) >
-      parseInt(team.last_active_season.split('-')[0], 10)
-    ) {
+    if (parseInt(season.split('-')[0], 10) > parseInt(team.last_active_season.split('-')[0], 10)) {
       team.last_active_season = season
     }
   })
@@ -471,7 +495,7 @@ const buildOutOfRankingTeams = (
   })
 
   return Array.from(teamMap.values())
-    .filter(team => team.total_points <= 0)
+    .filter((team) => team.total_points <= 0)
     .sort((a, b) => a.team_name.localeCompare(b.team_name, 'es'))
 }
 
@@ -480,14 +504,10 @@ const formatSeasonDisplay = (season: string) => {
   return year2 ? `${year1}/${year2}` : season
 }
 
-const getSeasonPointsForRanking = (
-  team: any,
-  season: string,
-  rankingType: 'current' | 'historical' | 'clubs'
-) => {
+const getSeasonPointsForRanking = (team: any, season: string, rankingType: 'current' | 'historical' | 'clubs') => {
   if (rankingType === 'clubs') {
     const value = team.season_breakdown?.[season]
-    return typeof value === 'number' ? value : (value?.base_points || 0)
+    return typeof value === 'number' ? value : value?.base_points || 0
   }
   return team.season_breakdown?.[season]?.base_points || 0
 }
@@ -499,7 +519,7 @@ const calculateTotalPointsForRanking = (
 ) => {
   if (rankingType === 'historical') {
     return Object.values(team.season_breakdown || {}).reduce((sum: number, seasonData: any) => {
-      const points = typeof seasonData === 'number' ? seasonData : (seasonData?.base_points || 0)
+      const points = typeof seasonData === 'number' ? seasonData : seasonData?.base_points || 0
       return sum + points
     }, 0)
   }
@@ -507,7 +527,7 @@ const calculateTotalPointsForRanking = (
   return seasons.reduce((total, season, index) => {
     const points = getSeasonPointsForRanking(team, season, rankingType)
     const coefficient = RANKING_COEFFICIENTS[index] || 0
-    return total + (points * coefficient)
+    return total + points * coefficient
   }, 0)
 }
 
@@ -518,12 +538,13 @@ const recalculateRankingPoints = (
 ) => {
   if (!teams?.length) return []
 
-  const seasons = rankingType === 'historical'
-    ? getAllAvailableSeasonsFromData(teams)
-    : getLastFourSeasonsFromData(teams, referenceSeason)
+  const seasons =
+    rankingType === 'historical'
+      ? getAllAvailableSeasonsFromData(teams)
+      : getLastFourSeasonsFromData(teams, referenceSeason)
 
   return [...teams]
-    .map(team => ({
+    .map((team) => ({
       ...team,
       total_points: calculateTotalPointsForRanking(team, seasons, rankingType),
     }))
@@ -537,27 +558,23 @@ const applyPositionChangesAfterSort = (
   rankingType: 'current' | 'historical' | 'clubs'
 ) => {
   if (rankingType === 'historical') {
-    return sortedCurrent.map(team => ({ ...team, position_change: 0 }))
+    return sortedCurrent.map((team) => ({ ...team, position_change: 0 }))
   }
 
   if (!previousTeams?.length || !previousReferenceSeason) {
-    return sortedCurrent.map(team => ({ ...team, position_change: 0 }))
+    return sortedCurrent.map((team) => ({ ...team, position_change: 0 }))
   }
 
   const previousRecalculated = recalculateRankingPoints(previousTeams, previousReferenceSeason, rankingType)
-  const previousPositionsMap = new Map(
-    previousRecalculated.map((team, index) => [team.team_id, index + 1])
-  )
+  const previousPositionsMap = new Map(previousRecalculated.map((team, index) => [team.team_id, index + 1]))
 
   return sortedCurrent.map((team, index) => ({
     ...team,
-    position_change: previousPositionsMap.has(team.team_id)
-      ? previousPositionsMap.get(team.team_id)! - (index + 1)
-      : 0,
+    position_change: previousPositionsMap.has(team.team_id) ? previousPositionsMap.get(team.team_id)! - (index + 1) : 0,
   }))
 }
 
-type RankingActiveTab = 'summary' | 'general' | typeof VALID_CATEGORY_TABS[number]
+type RankingActiveTab = 'summary' | 'general' | (typeof VALID_CATEGORY_TABS)[number]
 
 const resolveTabFromSurface = (surfaceParam?: string): RankingActiveTab => {
   if (!surfaceParam) return 'general'
@@ -565,15 +582,15 @@ const resolveTabFromSurface = (surfaceParam?: string): RankingActiveTab => {
   if (!tab) return 'general'
   if (tab === 'summary') return 'summary'
   if (tab === 'general') return 'general'
-  if (VALID_CATEGORY_TABS.includes(tab as typeof VALID_CATEGORY_TABS[number])) {
-    return tab as typeof VALID_CATEGORY_TABS[number]
+  if (VALID_CATEGORY_TABS.includes(tab as (typeof VALID_CATEGORY_TABS)[number])) {
+    return tab as (typeof VALID_CATEGORY_TABS)[number]
   }
   return 'general'
 }
 
 const resolveSurfaceFromParam = (surfaceParam?: string): string => {
   const tab = surfaceParam ? SLUG_TO_TAB[surfaceParam] : undefined
-  if (tab && VALID_CATEGORY_TABS.includes(tab as typeof VALID_CATEGORY_TABS[number])) {
+  if (tab && VALID_CATEGORY_TABS.includes(tab as (typeof VALID_CATEGORY_TABS)[number])) {
     return tab
   }
   return 'beach_mixed'
@@ -612,7 +629,12 @@ const RankingPageNew: React.FC = () => {
   /** Evita recortar el top 10; solo limita altura durante la animación de colapsar */
   const [selectedTeamsForAnalysis, setSelectedTeamsForAnalysis] = useState<string[]>([])
   const [analysisView, setAnalysisView] = useState<'points' | 'positions'>('points')
-  const [hoveredPoint, setHoveredPoint] = useState<{team: any, point: any, x: number, y: number} | null>(null)
+  const [hoveredPoint, setHoveredPoint] = useState<{
+    team: any
+    point: any
+    x: number
+    y: number
+  } | null>(null)
   const [teamSearchTerm, setTeamSearchTerm] = useState<string>('')
   const [showAllTeams, setShowAllTeams] = useState<boolean>(false)
   // Sub-vista y temporada viven en la URL: «mira el ranking de clubes de
@@ -631,14 +653,10 @@ const RankingPageNew: React.FC = () => {
     queryKey: ['most-recent-season'],
     queryFn: () => hybridRankingService.getMostRecentSeason(),
     staleTime: 10 * 60 * 1000, // 10 minutos
-    retry: 2
+    retry: 2,
   })
 
-  const { 
-    seasons: mostRecentSeasons, 
-    isLoading: isLoadingSeasons,
-    getSeasonForCategory 
-  } = useMostRecentSeasons()
+  const { seasons: mostRecentSeasons, isLoading: isLoadingSeasons, getSeasonForCategory } = useMostRecentSeasons()
 
   const defaultGeneralSeason = useMemo(
     () => getRankingReferenceSeason(referenceSeason ?? mostRecentSeasons.global),
@@ -654,7 +672,7 @@ const RankingPageNew: React.FC = () => {
     }
     return referenceSeason
   }, [activeTab, selectedSeasonForGeneralView, referenceSeason, defaultGeneralSeason])
-  
+
   // Extraer temporadas individuales del hook consolidado
   const beachMixedSeason = mostRecentSeasons.beach_mixed
   const beachOpenSeason = mostRecentSeasons.beach_open
@@ -673,7 +691,7 @@ const RankingPageNew: React.FC = () => {
     { id: 'beach_open', label: 'Playa Open', icon: IconBeach },
     { id: 'grass_mixed', label: 'Césped Mixto', icon: IconGrass },
     { id: 'grass_women', label: 'Césped Women', icon: IconGrass },
-    { id: 'grass_open', label: 'Césped Open', icon: IconGrass }
+    { id: 'grass_open', label: 'Césped Open', icon: IconGrass },
   ]
 
   // Función auxiliar para determinar la subtemporada más reciente disponible para una temporada
@@ -714,15 +732,18 @@ const RankingPageNew: React.FC = () => {
       try {
         // Usar servicio optimizado que incluye position_change pre-calculado
         const optimizedData = await teamSeasonRankingsService.getGlobalRankingWithPositionChanges(generalSeasonToUse)
-        
+
         if (optimizedData && optimizedData.length > 0) {
           // Obtener TODAS las temporadas disponibles para estos equipos (no solo las últimas 4)
           // Esto permite que el ranking histórico muestre todas las temporadas registradas
           const surfaces = ['beach_mixed', 'beach_open', 'beach_women', 'grass_mixed', 'grass_open', 'grass_women']
           const { data: seasonPointsData } = await supabase
             .from('team_season_points')
-            .select(`team_id, season, ${surfaces.map(s => `${s}_points`).join(', ')}`)
-            .in('team_id', optimizedData.map(d => d.team_id))
+            .select(`team_id, season, ${surfaces.map((s) => `${s}_points`).join(', ')}`)
+            .in(
+              'team_id',
+              optimizedData.map((d) => d.team_id)
+            )
             .order('season', { ascending: false })
 
           // Construir season_breakdown para cada equipo (suma de todas las categorías)
@@ -732,42 +753,50 @@ const RankingPageNew: React.FC = () => {
             generalSeasonToUse,
             `${referenceYear - 1}-${String(referenceYear).slice(-2)}`,
             `${referenceYear - 2}-${String(referenceYear - 1).slice(-2)}`,
-            `${referenceYear - 3}-${String(referenceYear - 2).slice(-2)}`
+            `${referenceYear - 3}-${String(referenceYear - 2).slice(-2)}`,
           ]
-          
-          const seasonBreakdownMap: { [teamId: string]: { [season: string]: { base_points: number, weighted_points: number, coefficient: number } } } = {}
-          
+
+          const seasonBreakdownMap: {
+            [teamId: string]: {
+              [season: string]: {
+                base_points: number
+                weighted_points: number
+                coefficient: number
+              }
+            }
+          } = {}
+
           seasonPointsData?.forEach((row: any) => {
             const teamId = row.team_id
             const season = row.season
-            
+
             // Sumar puntos de todas las categorías
             let totalBasePoints = 0
-            surfaces.forEach(surface => {
+            surfaces.forEach((surface) => {
               totalBasePoints += row[`${surface}_points`] || 0
             })
-            
+
             if (totalBasePoints <= 0) return
-            
+
             if (!seasonBreakdownMap[teamId]) {
               seasonBreakdownMap[teamId] = {}
             }
-            
+
             // Calcular coeficiente solo si la temporada está en las últimas 4 de referencia
             // Para temporadas más antiguas, el coeficiente será 0 (no se aplica en ranking actual)
             const refIndex = referenceSeasons.indexOf(season)
             const coefficient = refIndex >= 0 ? [1.0, 0.8, 0.5, 0.2][refIndex] : 0
             const weightedPoints = totalBasePoints * coefficient
-            
+
             seasonBreakdownMap[teamId][season] = {
               base_points: totalBasePoints,
               weighted_points: weightedPoints,
-              coefficient
+              coefficient,
             }
           })
-          
+
           // Transformar al formato esperado (position_change ya viene de la BD)
-          return optimizedData.map(item => ({
+          return optimizedData.map((item) => ({
             team_id: item.team_id,
             team_name: item.team_name,
             region_name: item.region_name,
@@ -777,13 +806,13 @@ const RankingPageNew: React.FC = () => {
             ranking_position: item.rank,
             position_change: item.position_change,
             points_change: item.points_change,
-            season_breakdown: seasonBreakdownMap[item.team_id] || {}
+            season_breakdown: seasonBreakdownMap[item.team_id] || {},
           }))
         }
       } catch (error) {
         console.warn('Error obteniendo datos optimizados del ranking general, usando fallback:', error)
       }
-      
+
       // Fallback: usar método anterior que incluye season_breakdown completo
       const fallbackData = await hybridRankingService.getCombinedRanking(
         [...ALL_RANKING_SURFACES] as any,
@@ -799,7 +828,7 @@ const RankingPageNew: React.FC = () => {
       return applyPositionChangesAfterSort(recalculated, previousData, previousSeason, 'current')
     },
     staleTime: 10 * 60 * 1000, // 10 minutos - datos pre-calculados
-    enabled: activeTab === 'general' && selectedCombinedType === 'all' && !!generalSeasonToUse && !isLoadingSeason
+    enabled: activeTab === 'general' && selectedCombinedType === 'all' && !!generalSeasonToUse && !isLoadingSeason,
   })
 
   // Query for combined subset rankings (playa, cesped, mixto, open, women)
@@ -826,7 +855,7 @@ const RankingPageNew: React.FC = () => {
       return applyPositionChangesAfterSort(recalculated, previousData, previousSeason, 'current')
     },
     staleTime: 10 * 60 * 1000,
-    enabled: activeTab === 'general' && selectedCombinedType !== 'all' && !!generalSeasonToUse && !isLoadingSeason
+    enabled: activeTab === 'general' && selectedCombinedType !== 'all' && !!generalSeasonToUse && !isLoadingSeason,
   })
 
   const { data: previousGeneralSeasonData } = useQuery({
@@ -834,13 +863,12 @@ const RankingPageNew: React.FC = () => {
     queryFn: async () => {
       if (!generalSeasonToUse) return []
       const previousSeason = getPreviousSeasonLabel(generalSeasonToUse)
-      const surfaces = selectedCombinedType === 'all'
-        ? [...ALL_RANKING_SURFACES]
-        : COMBINED_SURFACES[selectedCombinedType]
+      const surfaces =
+        selectedCombinedType === 'all' ? [...ALL_RANKING_SURFACES] : COMBINED_SURFACES[selectedCombinedType]
       return hybridRankingService.getCombinedRanking(surfaces as any, previousSeason)
     },
     staleTime: 10 * 60 * 1000,
-    enabled: activeTab === 'general' && !!generalSeasonToUse && !isLoadingSeason
+    enabled: activeTab === 'general' && !!generalSeasonToUse && !isLoadingSeason,
   })
 
   // Obtener temporada más reciente para la categoría seleccionada (usa el hook consolidado)
@@ -865,14 +893,20 @@ const RankingPageNew: React.FC = () => {
   // Query para obtener datos de ranking por categoría
   // Query optimizada: usa datos pre-calculados con position_change incluido
   // isPlaceholderData: true mientras keepPreviousData muestra la categoría anterior al cambiar de pestaña
-  const { data: rankingData, isLoading, error, isPlaceholderData: isRankingPlaceholderData } = useQuery({
+  const {
+    data: rankingData,
+    isLoading,
+    error,
+    refetch: refetchRanking,
+    isPlaceholderData: isRankingPlaceholderData,
+  } = useQuery({
     queryKey: ['ranking-optimized', selectedSurface, seasonToUse],
     placeholderData: keepPreviousData,
     queryFn: async () => {
       if (!seasonToUse || !selectedSurface) {
         throw new Error('Temporada o categoría no disponible')
       }
-      
+
       try {
         // Intentar usar datos pre-calculados (incluye position_change y logo)
         // Usar la temporada seleccionada (puede ser la más reciente o una anterior)
@@ -880,7 +914,7 @@ const RankingPageNew: React.FC = () => {
           seasonToUse,
           selectedSurface as any
         )
-        
+
         // Si hay datos optimizados, necesitamos obtener el season_breakdown desde team_season_points
         if (optimizedData && optimizedData.length > 0) {
           // Obtener TODAS las temporadas disponibles para estos equipos (no solo las últimas 4)
@@ -888,7 +922,10 @@ const RankingPageNew: React.FC = () => {
           const { data: seasonPointsData } = await supabase
             .from('team_season_points')
             .select(`team_id, season, ${selectedSurface}_points`)
-            .in('team_id', optimizedData.map(d => d.team_id))
+            .in(
+              'team_id',
+              optimizedData.map((d) => d.team_id)
+            )
             .gt(`${selectedSurface}_points`, 0)
             .order('season', { ascending: false })
 
@@ -903,7 +940,7 @@ const RankingPageNew: React.FC = () => {
             const yearB = parseInt(b.split('-')[0])
             return yearB - yearA // Más reciente primero
           })
-          
+
           // Obtener la temporada de referencia para calcular coeficientes
           // Usar la temporada seleccionada (puede ser la más reciente o una anterior)
           const referenceYear = parseInt(seasonToUse.split('-')[0])
@@ -911,37 +948,45 @@ const RankingPageNew: React.FC = () => {
             seasonToUse,
             `${referenceYear - 1}-${String(referenceYear).slice(-2)}`,
             `${referenceYear - 2}-${String(referenceYear - 1).slice(-2)}`,
-            `${referenceYear - 3}-${String(referenceYear - 2).slice(-2)}`
+            `${referenceYear - 3}-${String(referenceYear - 2).slice(-2)}`,
           ]
-          
-          const seasonBreakdownMap: { [teamId: string]: { [season: string]: { base_points: number, weighted_points: number, coefficient: number } } } = {}
-          
+
+          const seasonBreakdownMap: {
+            [teamId: string]: {
+              [season: string]: {
+                base_points: number
+                weighted_points: number
+                coefficient: number
+              }
+            }
+          } = {}
+
           seasonPointsData?.forEach((row: any) => {
             const teamId = row.team_id
             const season = row.season
             const basePoints = row[`${selectedSurface}_points`] || 0
-            
+
             if (basePoints <= 0) return
-            
+
             if (!seasonBreakdownMap[teamId]) {
               seasonBreakdownMap[teamId] = {}
             }
-            
+
             // Calcular coeficiente solo si la temporada está en las últimas 4 de referencia
             // Para temporadas más antiguas, el coeficiente será 0 (no se aplica en ranking actual)
             const refIndex = referenceSeasons.indexOf(season)
             const coefficient = refIndex >= 0 ? [1.0, 0.8, 0.5, 0.2][refIndex] : 0
             const weightedPoints = basePoints * coefficient
-            
+
             seasonBreakdownMap[teamId][season] = {
               base_points: basePoints,
               weighted_points: weightedPoints,
-              coefficient
+              coefficient,
             }
           })
-          
+
           // Transformar al formato esperado por el componente
-          return optimizedData.map(item => ({
+          return optimizedData.map((item) => ({
             team_id: item.team_id,
             team_name: item.team_name,
             region_name: item.region_name,
@@ -951,33 +996,27 @@ const RankingPageNew: React.FC = () => {
             ranking_position: item.rank,
             position_change: item.position_change,
             points_change: item.points_change,
-            season_breakdown: seasonBreakdownMap[item.team_id] || {}
+            season_breakdown: seasonBreakdownMap[item.team_id] || {},
           }))
         }
       } catch (error) {
         console.warn('Error obteniendo datos optimizados, usando fallback:', error)
       }
-      
+
       // Fallback: usar método anterior que incluye season_breakdown completo
-      const fallbackData = await hybridRankingService.getRankingFromSeasonPoints(
-        selectedSurface as any,
-        seasonToUse
-      )
-      
+      const fallbackData = await hybridRankingService.getRankingFromSeasonPoints(selectedSurface as any, seasonToUse)
+
       // Enriquecer con logos y calcular position_change
       const enrichedData = await enrichRankingDataWithLogos(fallbackData)
       const withChanges = await calculatePositionChange(enrichedData, selectedSurface as any, seasonToUse)
-      
+
       return withChanges
     },
     staleTime: 10 * 60 * 1000, // 10 minutos - datos pre-calculados cambian poco
-    enabled: !!selectedSurface && !!seasonToUse && activeTab !== 'summary' && activeTab !== 'general'
+    enabled: !!selectedSurface && !!seasonToUse && activeTab !== 'summary' && activeTab !== 'general',
   })
 
-  const showOutOfRankingSection =
-    activeTab !== 'summary' &&
-    activeTab !== 'general' &&
-    detailedViewMode === 'ranking'
+  const showOutOfRankingSection = activeTab !== 'summary' && activeTab !== 'general' && detailedViewMode === 'ranking'
 
   /** Fila de team_season_points con la columna de puntos de la categoría activa. */
   type CategoryPointRow = { team_id: string; season: string } & Record<string, unknown>
@@ -1011,7 +1050,7 @@ const RankingPageNew: React.FC = () => {
       const pointRows = (pointsData ?? []) as unknown as CategoryPointRow[]
       if (pointRows.length === 0) return []
 
-      const teamIds = Array.from(new Set(pointRows.map(row => String(row.team_id))))
+      const teamIds = Array.from(new Set(pointRows.map((row) => String(row.team_id))))
 
       const { data: teamRows, error: teamsError } = await supabase
         .from('teams')
@@ -1020,9 +1059,9 @@ const RankingPageNew: React.FC = () => {
 
       if (teamsError) throw teamsError
 
-      const teamsById = new Map((teamRows || []).map(team => [String(team.id), team]))
+      const teamsById = new Map((teamRows || []).map((team) => [String(team.id), team]))
 
-      return pointRows.map(row => ({
+      return pointRows.map((row) => ({
         ...row,
         teams: teamsById.get(String(row.team_id)) ?? null,
       }))
@@ -1045,20 +1084,15 @@ const RankingPageNew: React.FC = () => {
   const enrichRankingDataWithLogos = async (rankingData: any[]) => {
     if (!rankingData || rankingData.length === 0) return rankingData
     if (!supabase) return rankingData
-    
-    const teamIds = rankingData.map(team => team.team_id)
-    
-    const { data: teamsData } = await supabase
-      .from('teams')
-      .select('id, logo, location')
-      .in('id', teamIds)
-    
-    const logoMap = new Map(teamsData?.map(team => [team.id, team.logo]) || [])
-    const locationMap = new Map(
-      teamsData?.map(team => [team.id, team.location?.trim() || null]) || []
-    )
-    
-    return rankingData.map(team => ({
+
+    const teamIds = rankingData.map((team) => team.team_id)
+
+    const { data: teamsData } = await supabase.from('teams').select('id, logo, location').in('id', teamIds)
+
+    const logoMap = new Map(teamsData?.map((team) => [team.id, team.logo]) || [])
+    const locationMap = new Map(teamsData?.map((team) => [team.id, team.location?.trim() || null]) || [])
+
+    return rankingData.map((team) => ({
       ...team,
       logo: logoMap.get(team.team_id) ?? team.logo ?? null,
       location: team.location ?? locationMap.get(team.team_id) ?? null,
@@ -1066,17 +1100,18 @@ const RankingPageNew: React.FC = () => {
   }
 
   // Helper para transformar datos pre-calculados al formato del componente
-  const transformRankingData = (data: any[]) => data.map(item => ({
-    team_id: item.team_id,
-    team_name: item.team_name,
-    region_name: item.region_name,
-    location: item.location ?? null,
-    logo: item.logo,
-    total_points: item.points,
-    ranking_position: item.rank,
-    position_change: item.position_change,
-    points_change: item.points_change
-  }))
+  const transformRankingData = (data: any[]) =>
+    data.map((item) => ({
+      team_id: item.team_id,
+      team_name: item.team_name,
+      region_name: item.region_name,
+      location: item.location ?? null,
+      logo: item.logo,
+      total_points: item.points,
+      ranking_position: item.rank,
+      position_change: item.position_change,
+      points_change: item.points_change,
+    }))
 
   // Queries optimizadas para el resumen (datos pre-calculados)
   const { data: beachMixedData, isLoading: isLoadingBeachMixed } = useQuery({
@@ -1087,7 +1122,7 @@ const RankingPageNew: React.FC = () => {
       return transformRankingData(data)
     },
     staleTime: 10 * 60 * 1000,
-    enabled: activeTab === 'summary' && !!beachMixedSeason
+    enabled: activeTab === 'summary' && !!beachMixedSeason,
   })
 
   const { data: beachOpenData, isLoading: isLoadingBeachOpen } = useQuery({
@@ -1098,7 +1133,7 @@ const RankingPageNew: React.FC = () => {
       return transformRankingData(data)
     },
     staleTime: 10 * 60 * 1000,
-    enabled: activeTab === 'summary' && !!beachOpenSeason
+    enabled: activeTab === 'summary' && !!beachOpenSeason,
   })
 
   const { data: beachWomenData, isLoading: isLoadingBeachWomen } = useQuery({
@@ -1109,7 +1144,7 @@ const RankingPageNew: React.FC = () => {
       return transformRankingData(data)
     },
     staleTime: 10 * 60 * 1000,
-    enabled: activeTab === 'summary' && !!beachWomenSeason
+    enabled: activeTab === 'summary' && !!beachWomenSeason,
   })
 
   const { data: grassMixedData, isLoading: isLoadingGrassMixed } = useQuery({
@@ -1120,7 +1155,7 @@ const RankingPageNew: React.FC = () => {
       return transformRankingData(data)
     },
     staleTime: 10 * 60 * 1000,
-    enabled: activeTab === 'summary' && !!grassMixedSeason
+    enabled: activeTab === 'summary' && !!grassMixedSeason,
   })
 
   const { data: grassOpenData, isLoading: isLoadingGrassOpen } = useQuery({
@@ -1131,7 +1166,7 @@ const RankingPageNew: React.FC = () => {
       return transformRankingData(data)
     },
     staleTime: 10 * 60 * 1000,
-    enabled: activeTab === 'summary' && !!grassOpenSeason
+    enabled: activeTab === 'summary' && !!grassOpenSeason,
   })
 
   const { data: grassWomenData, isLoading: isLoadingGrassWomen } = useQuery({
@@ -1142,24 +1177,46 @@ const RankingPageNew: React.FC = () => {
       return transformRankingData(data)
     },
     staleTime: 10 * 60 * 1000,
-    enabled: activeTab === 'summary' && !!grassWomenSeason
+    enabled: activeTab === 'summary' && !!grassWomenSeason,
   })
 
   // Query para estadísticas generales (usa temporadas más recientes por categoría)
   const { data: allRankingsData, isLoading: isLoadingAllRankings } = useQuery({
-    queryKey: ['all-rankings-stats', beachMixedSeason, beachOpenSeason, beachWomenSeason, grassMixedSeason, grassOpenSeason, grassWomenSeason],
+    queryKey: [
+      'all-rankings-stats',
+      beachMixedSeason,
+      beachOpenSeason,
+      beachWomenSeason,
+      grassMixedSeason,
+      grassOpenSeason,
+      grassWomenSeason,
+    ],
     queryFn: async () => {
-      if (!beachMixedSeason || !beachOpenSeason || !beachWomenSeason || !grassMixedSeason || !grassOpenSeason || !grassWomenSeason) {
+      if (
+        !beachMixedSeason ||
+        !beachOpenSeason ||
+        !beachWomenSeason ||
+        !grassMixedSeason ||
+        !grassOpenSeason ||
+        !grassWomenSeason
+      ) {
         throw new Error('Temporadas no disponibles')
       }
       const categories = ['beach_mixed', 'beach_open', 'beach_women', 'grass_mixed', 'grass_open', 'grass_women']
-      const seasons = [beachMixedSeason, beachOpenSeason, beachWomenSeason, grassMixedSeason, grassOpenSeason, grassWomenSeason]
+      const seasons = [
+        beachMixedSeason,
+        beachOpenSeason,
+        beachWomenSeason,
+        grassMixedSeason,
+        grassOpenSeason,
+        grassWomenSeason,
+      ]
       const allData = await Promise.all(
         categories.map((cat, index) => hybridRankingService.getRankingFromSeasonPoints(cat as any, seasons[index]))
       )
       return allData.flat()
     },
-    enabled: activeTab === 'summary' && !!referenceSeason && !isLoadingSeason
+    enabled: activeTab === 'summary' && !!referenceSeason && !isLoadingSeason,
   })
 
   const handleTabClick = (tabId: string) => {
@@ -1171,12 +1228,21 @@ const RankingPageNew: React.FC = () => {
 
   // Query cacheada para estadísticas destacadas del resumen
   const { data: highlightStatsQuery, isLoading: isLoadingHighlightStats } = useQuery({
-    queryKey: ['highlight-stats-summary', referenceSeason, beachMixedSeason, beachOpenSeason, beachWomenSeason, grassMixedSeason, grassOpenSeason, grassWomenSeason],
+    queryKey: [
+      'highlight-stats-summary',
+      referenceSeason,
+      beachMixedSeason,
+      beachOpenSeason,
+      beachWomenSeason,
+      grassMixedSeason,
+      grassOpenSeason,
+      grassWomenSeason,
+    ],
     queryFn: () => getHighlightStats(),
     staleTime: 15 * 60 * 1000, // 15 minutos - estadísticas cambian poco
-    enabled: activeTab === 'summary' && !!allRankingsData && !!referenceSeason
+    enabled: activeTab === 'summary' && !!allRankingsData && !!referenceSeason,
   })
-  
+
   // Usar datos de la query o null
   const highlightStats = highlightStatsQuery || null
 
@@ -1202,30 +1268,19 @@ const RankingPageNew: React.FC = () => {
   // si no, se cachean highlights incorrectos bajo la clave de la nueva pestaña.
   const rankingDataFingerprint = rankingData?.[0]?.team_id ?? null
   const { data: categoryHighlightStatsQuery } = useQuery({
-    queryKey: [
-      'highlight-stats-category',
-      activeTab,
-      seasonToUse,
-      rankingDataFingerprint,
-      rankingData?.length ?? 0,
-    ],
+    queryKey: ['highlight-stats-category', activeTab, seasonToUse, rankingDataFingerprint, rankingData?.length ?? 0],
     queryFn: () => getCategoryHighlightStats(activeTab, rankingData!, seasonToUse!),
     staleTime: 15 * 60 * 1000, // 15 minutos
     enabled:
-      activeTab !== 'summary' &&
-      activeTab !== 'general' &&
-      !!rankingData &&
-      !!seasonToUse &&
-      !isRankingPlaceholderData,
+      activeTab !== 'summary' && activeTab !== 'general' && !!rankingData && !!seasonToUse && !isRankingPlaceholderData,
   })
-  
+
   const categoryHighlightStats = categoryHighlightStatsQuery || null
   const lastCategoryHighlightStatsRef = useRef(categoryHighlightStats)
   if (categoryHighlightStats) {
     lastCategoryHighlightStatsRef.current = categoryHighlightStats
   }
-  const categoryHighlightsForView =
-    categoryHighlightStats ?? lastCategoryHighlightStatsRef.current
+  const categoryHighlightsForView = categoryHighlightStats ?? lastCategoryHighlightStatsRef.current
   const categoryHighlightsAreStale =
     activeTab !== 'summary' &&
     activeTab !== 'general' &&
@@ -1238,8 +1293,7 @@ const RankingPageNew: React.FC = () => {
       return
     }
 
-    const activeData =
-      selectedCombinedType === 'all' ? generalRankingData : combinedSubsetData
+    const activeData = selectedCombinedType === 'all' ? generalRankingData : combinedSubsetData
 
     if (!activeData || activeData.length === 0) {
       setGeneralHighlightStats(null)
@@ -1267,31 +1321,33 @@ const RankingPageNew: React.FC = () => {
   if (generalHighlightStats) {
     lastGeneralHighlightStatsRef.current = generalHighlightStats
   }
-  const generalHighlightsForView =
-    generalHighlightStats ?? lastGeneralHighlightStatsRef.current
+  const generalHighlightsForView = generalHighlightStats ?? lastGeneralHighlightStatsRef.current
   const generalHighlightsAreStale =
     activeTab === 'general' && !generalHighlightStats && !!lastGeneralHighlightStatsRef.current
 
   // Calcular position_change para ranking general cuando es histórico o clubes
   useEffect(() => {
     if (activeTab === 'general' && generalRankingData) {
-      const rankingTypeToUse = detailedViewMode === 'historical' ? 'historical' : 
-                               detailedViewMode === 'clubs' ? 'clubs' : 'current'
-      
+      const rankingTypeToUse =
+        detailedViewMode === 'historical' ? 'historical' : detailedViewMode === 'clubs' ? 'clubs' : 'current'
+
       if (rankingTypeToUse === 'current') {
         setGeneralRankingWithChanges(null) // No necesario, los datos ya tienen position_change
       } else {
         const baseRankingData = getRankingByType(generalRankingData, rankingTypeToUse)
         if (baseRankingData.length > 0 && generalSeasonToUse) {
-          const calculateChanges = rankingTypeToUse === 'historical' 
-            ? calculateHistoricalPositionChange(baseRankingData, generalSeasonToUse)
-            : calculateClubsPositionChange(baseRankingData, generalSeasonToUse)
-          
-          calculateChanges.then(result => {
-            setGeneralRankingWithChanges(result)
-          }).catch(() => {
-            setGeneralRankingWithChanges(null)
-          })
+          const calculateChanges =
+            rankingTypeToUse === 'historical'
+              ? calculateHistoricalPositionChange(baseRankingData, generalSeasonToUse)
+              : calculateClubsPositionChange(baseRankingData, generalSeasonToUse)
+
+          calculateChanges
+            .then((result) => {
+              setGeneralRankingWithChanges(result)
+            })
+            .catch(() => {
+              setGeneralRankingWithChanges(null)
+            })
         } else {
           setGeneralRankingWithChanges(null)
         }
@@ -1304,26 +1360,29 @@ const RankingPageNew: React.FC = () => {
   // Calcular position_change para ranking de categoría cuando es histórico o clubes
   useEffect(() => {
     if (activeTab !== 'summary' && activeTab !== 'general' && rankingData) {
-      const rankingTypeToUse = detailedViewMode === 'historical' ? 'historical' : 
-                               detailedViewMode === 'clubs' ? 'clubs' : 'current'
-      
+      const rankingTypeToUse =
+        detailedViewMode === 'historical' ? 'historical' : detailedViewMode === 'clubs' ? 'clubs' : 'current'
+
       if (rankingTypeToUse === 'current') {
         setCategoryRankingWithChanges(null) // No necesario, los datos ya tienen position_change
       } else {
         const baseRankingData = getRankingByType(rankingData, rankingTypeToUse)
         const allSeasons = getAllAvailableSeasons(rankingData)
         const currentReferenceSeason = selectedSeasonForDetailedView || referenceSeason || allSeasons[0]
-        
+
         if (baseRankingData.length > 0 && currentReferenceSeason) {
-          const calculateChanges = rankingTypeToUse === 'historical' 
-            ? calculateHistoricalPositionChange(baseRankingData, currentReferenceSeason, selectedSurface)
-            : calculateClubsPositionChange(baseRankingData, currentReferenceSeason, selectedSurface)
-          
-          calculateChanges.then(result => {
-            setCategoryRankingWithChanges(result)
-          }).catch(() => {
-            setCategoryRankingWithChanges(null)
-          })
+          const calculateChanges =
+            rankingTypeToUse === 'historical'
+              ? calculateHistoricalPositionChange(baseRankingData, currentReferenceSeason, selectedSurface)
+              : calculateClubsPositionChange(baseRankingData, currentReferenceSeason, selectedSurface)
+
+          calculateChanges
+            .then((result) => {
+              setCategoryRankingWithChanges(result)
+            })
+            .catch(() => {
+              setCategoryRankingWithChanges(null)
+            })
         } else {
           setCategoryRankingWithChanges(null)
         }
@@ -1343,73 +1402,73 @@ const RankingPageNew: React.FC = () => {
   // Obtener las últimas 4 temporadas ordenadas (más reciente primero)
   const getLastFourSeasons = (data: any[], referenceSeason?: string | null) =>
     getLastFourSeasonsFromData(data, referenceSeason)
-  
+
   // Obtener todas las temporadas disponibles de los datos
   const getAllAvailableSeasons = (data: any[]) => {
     if (!data || data.length === 0) return []
-    
+
     const seasonsSet = new Set<string>()
-    data.forEach(team => {
-      Object.keys(team?.season_breakdown || {}).forEach(season => {
+    data.forEach((team) => {
+      Object.keys(team?.season_breakdown || {}).forEach((season) => {
         seasonsSet.add(season)
       })
     })
-    
-    return Array.from(seasonsSet)
-      .sort((a, b) => {
-        const yearA = parseInt(a.split('-')[0])
-        const yearB = parseInt(b.split('-')[0])
-        return yearB - yearA // Más reciente primero
-      })
+
+    return Array.from(seasonsSet).sort((a, b) => {
+      const yearA = parseInt(a.split('-')[0])
+      const yearB = parseInt(b.split('-')[0])
+      return yearB - yearA // Más reciente primero
+    })
   }
 
   // Función para calcular el cambio de posición usando team_season_rankings
   const calculatePositionChange = async (data: any[], category?: string, referenceSeason?: string) => {
     if (!data || data.length === 0) return []
     if (!referenceSeason) return data // Si no hay temporada de referencia, no calculamos cambios
-    
+
     // Calcular ranking actual (con las últimas 4 temporadas)
     const currentRanking = [...data].sort((a, b) => b.total_points - a.total_points)
-    
+
     // Obtener ranking de la temporada anterior desde team_season_rankings
     let previousRanking: any[] = []
-    
+
     if (category) {
       // Para rankings por categoría
-      previousRanking = await getPreviousSeasonCategoryRanking(category, referenceSeason) || []
+      previousRanking = (await getPreviousSeasonCategoryRanking(category, referenceSeason)) || []
     } else {
       // Para ranking general
-      previousRanking = await getPreviousSeasonGlobalRanking(referenceSeason) || []
+      previousRanking = (await getPreviousSeasonGlobalRanking(referenceSeason)) || []
     }
-    
+
     // Si no hay datos de la temporada anterior, retornar datos sin cambios
     if (!previousRanking || previousRanking.length === 0) {
-      return currentRanking.map(team => ({
+      return currentRanking.map((team) => ({
         ...team,
         position_change: 0,
-        logo: team.logo || null
+        logo: team.logo || null,
       }))
     }
-    
+
     // Crear un mapa de posiciones anteriores
     const previousPositionsMap = new Map(
       previousRanking.map((team, index) => [team.team_id, team.ranking_position || index + 1])
     )
-    
+
     // Agregar cambio de posición a cada equipo
     return currentRanking.map((team, index) => {
       const currentPosition = index + 1
       const previousPosition = previousPositionsMap.get(team.team_id)
-      
+
       // Si el equipo no estaba en la temporada anterior, no hay cambio
-      const positionChange = previousPosition !== undefined 
-        ? previousPosition - currentPosition // Positivo si subió, negativo si bajó
-        : 0
-      
+      const positionChange =
+        previousPosition !== undefined
+          ? previousPosition - currentPosition // Positivo si subió, negativo si bajó
+          : 0
+
       return {
         ...team,
         position_change: positionChange,
-        logo: team.logo || null // Preservar logo
+        logo: team.logo || null, // Preservar logo
       }
     })
   }
@@ -1418,42 +1477,48 @@ const RankingPageNew: React.FC = () => {
   // Memoizar cálculos de rankings para evitar recálculos innecesarios
   const historicalRankingCache = useMemo(() => {
     if (!rankingData) return null
-    return rankingData.map(team => {
-      let totalHistorical = 0
-      
-      // Sumar todos los puntos de todas las temporadas sin coeficientes
-      Object.values(team.season_breakdown || {}).forEach((season: any) => {
-        totalHistorical += season.base_points || 0
+    return rankingData
+      .map((team) => {
+        let totalHistorical = 0
+
+        // Sumar todos los puntos de todas las temporadas sin coeficientes
+        Object.values(team.season_breakdown || {}).forEach((season: any) => {
+          totalHistorical += season.base_points || 0
+        })
+
+        return {
+          ...team,
+          total_points: totalHistorical,
+          position_change: 0, // No calculamos diferencia para histórico
+          logo: team.logo || null,
+        }
       })
-      
-      return {
-        ...team,
-        total_points: totalHistorical,
-        position_change: 0, // No calculamos diferencia para histórico
-        logo: team.logo || null
-      }
-    }).sort((a, b) => b.total_points - a.total_points)
+      .sort((a, b) => b.total_points - a.total_points)
   }, [rankingData])
 
   // Función auxiliar para calcular position_change en ranking histórico
-  const calculateHistoricalPositionChange = async (currentHistoricalData: any[], referenceSeason: string, category?: string) => {
+  const calculateHistoricalPositionChange = async (
+    currentHistoricalData: any[],
+    referenceSeason: string,
+    category?: string
+  ) => {
     if (!currentHistoricalData || currentHistoricalData.length === 0) return currentHistoricalData
     if (!referenceSeason) return currentHistoricalData
 
     try {
       // Obtener datos de la temporada anterior
       let previousSeasonData: any[] = []
-      
+
       if (category) {
-        previousSeasonData = await getPreviousSeasonCategoryRanking(category, referenceSeason) || []
+        previousSeasonData = (await getPreviousSeasonCategoryRanking(category, referenceSeason)) || []
       } else {
-        previousSeasonData = await getPreviousSeasonGlobalRanking(referenceSeason) || []
+        previousSeasonData = (await getPreviousSeasonGlobalRanking(referenceSeason)) || []
       }
 
       if (!previousSeasonData || previousSeasonData.length === 0) {
-        return currentHistoricalData.map(team => ({
+        return currentHistoricalData.map((team) => ({
           ...team,
-          position_change: 0
+          position_change: 0,
         }))
       }
 
@@ -1461,73 +1526,73 @@ const RankingPageNew: React.FC = () => {
       // Necesitamos obtener los datos completos con season_breakdown para calcular el histórico
       // Por ahora, usamos los datos de team_season_rankings que ya tienen el histórico calculado
       // O calculamos sumando todos los puntos base de season_breakdown si está disponible
-      const previousHistoricalRanking = previousSeasonData.map(team => {
-        let totalHistorical = 0
-        // Si tiene season_breakdown, sumar todos los base_points
-        if (team.season_breakdown) {
-          Object.values(team.season_breakdown).forEach((season: any) => {
-            totalHistorical += season.base_points || 0
-          })
-        } else {
-          // Si no, usar total_points como aproximación (aunque incluye coeficientes)
-          totalHistorical = team.total_points || 0
-        }
-        return {
-          ...team,
-          total_points: totalHistorical
-        }
-      }).sort((a, b) => b.total_points - a.total_points)
+      const previousHistoricalRanking = previousSeasonData
+        .map((team) => {
+          let totalHistorical = 0
+          // Si tiene season_breakdown, sumar todos los base_points
+          if (team.season_breakdown) {
+            Object.values(team.season_breakdown).forEach((season: any) => {
+              totalHistorical += season.base_points || 0
+            })
+          } else {
+            // Si no, usar total_points como aproximación (aunque incluye coeficientes)
+            totalHistorical = team.total_points || 0
+          }
+          return {
+            ...team,
+            total_points: totalHistorical,
+          }
+        })
+        .sort((a, b) => b.total_points - a.total_points)
 
       // Crear mapa de posiciones anteriores
-      const previousPositionsMap = new Map(
-        previousHistoricalRanking.map((team, index) => [team.team_id, index + 1])
-      )
+      const previousPositionsMap = new Map(previousHistoricalRanking.map((team, index) => [team.team_id, index + 1]))
 
       // Calcular position_change
       return currentHistoricalData.map((team, index) => {
         const currentPosition = index + 1
         const previousPosition = previousPositionsMap.get(team.team_id)
-        const positionChange = previousPosition !== undefined 
-          ? previousPosition - currentPosition 
-          : 0
+        const positionChange = previousPosition !== undefined ? previousPosition - currentPosition : 0
 
         return {
           ...team,
-          position_change: positionChange
+          position_change: positionChange,
         }
       })
     } catch (error) {
       console.error('Error calculando position_change histórico:', error)
-      return currentHistoricalData.map(team => ({
+      return currentHistoricalData.map((team) => ({
         ...team,
-        position_change: 0
+        position_change: 0,
       }))
     }
   }
 
   const calculateHistoricalRanking = (data: any[]) => {
     if (!data) return []
-    
+
     // Si tenemos datos en cache y son los mismos, usar cache
     if (historicalRankingCache && data === rankingData) {
       return historicalRankingCache
     }
-    
+
     // Calcular en tiempo real si no hay cache
-    return data.map(team => {
-      let totalHistorical = 0
-      
-      Object.values(team.season_breakdown || {}).forEach((season: any) => {
-        totalHistorical += season.base_points || 0
+    return data
+      .map((team) => {
+        let totalHistorical = 0
+
+        Object.values(team.season_breakdown || {}).forEach((season: any) => {
+          totalHistorical += season.base_points || 0
+        })
+
+        return {
+          ...team,
+          total_points: totalHistorical,
+          position_change: 0, // Se calculará después con calculateHistoricalPositionChange
+          logo: team.logo || null,
+        }
       })
-      
-      return {
-        ...team,
-        total_points: totalHistorical,
-        position_change: 0, // Se calculará después con calculateHistoricalPositionChange
-        logo: team.logo || null
-      }
-    }).sort((a, b) => b.total_points - a.total_points)
+      .sort((a, b) => b.total_points - a.total_points)
   }
 
   // Cache para ranking de clubes
@@ -1541,9 +1606,7 @@ const RankingPageNew: React.FC = () => {
     queryKey: ['teams-club-relations'],
     queryFn: async () => {
       if (!supabase) return []
-      const { data, error } = await supabase
-        .from('teams')
-        .select('id, name, isFilial, parentTeamId')
+      const { data, error } = await supabase.from('teams').select('id, name, isFilial, parentTeamId')
       if (error) throw error
       return data || []
     },
@@ -1571,9 +1634,11 @@ const RankingPageNew: React.FC = () => {
     (data: any[] | null | undefined) => {
       if (!data?.length || clubDeEquipo.size === 0) return null
 
-      const clubGroups: { [clubId: string]: { nombre: string; equipos: any[] } } = {}
+      const clubGroups: {
+        [clubId: string]: { nombre: string; equipos: any[] }
+      } = {}
 
-      data.forEach(team => {
+      data.forEach((team) => {
         const club = clubDeEquipo.get(team.team_id)
         const clubId = club?.clubId ?? team.team_id
         const nombre = club?.clubName ?? team.team_name
@@ -1598,15 +1663,13 @@ const RankingPageNew: React.FC = () => {
             return 0
           })
 
-          sortedTeams.forEach(team => {
+          sortedTeams.forEach((team) => {
             totalClubPoints += team.total_points || 0
             totalTournaments += team.tournaments_count || 0
 
-            Object.entries(team.season_breakdown || {}).forEach(
-              ([season, seasonData]: [string, any]) => {
-                allSeasons[season] = (allSeasons[season] || 0) + seasonData.base_points
-              }
-            )
+            Object.entries(team.season_breakdown || {}).forEach(([season, seasonData]: [string, any]) => {
+              allSeasons[season] = (allSeasons[season] || 0) + seasonData.base_points
+            })
           })
 
           const mainTeam = sortedTeams[0]
@@ -1623,10 +1686,8 @@ const RankingPageNew: React.FC = () => {
             is_club: true,
             teams_count: sortedTeams.length,
             position_change: 0,
-            member_team_ids: sortedTeams.map(t => t.team_id),
-            member_team_names: Object.fromEntries(
-              sortedTeams.map(t => [t.team_id, t.team_name])
-            ),
+            member_team_ids: sortedTeams.map((t) => t.team_id),
+            member_team_names: Object.fromEntries(sortedTeams.map((t) => [t.team_id, t.team_name])),
           }
         })
         .sort((a, b) => b.total_points - a.total_points)
@@ -1642,72 +1703,70 @@ const RankingPageNew: React.FC = () => {
     try {
       // Obtener datos de la temporada anterior
       let previousSeasonData: any[] = []
-      
+
       if (category) {
-        previousSeasonData = await getPreviousSeasonCategoryRanking(category, referenceSeason) || []
+        previousSeasonData = (await getPreviousSeasonCategoryRanking(category, referenceSeason)) || []
       } else {
-        previousSeasonData = await getPreviousSeasonGlobalRanking(referenceSeason) || []
+        previousSeasonData = (await getPreviousSeasonGlobalRanking(referenceSeason)) || []
       }
 
       if (!previousSeasonData || previousSeasonData.length === 0) {
-        return currentClubsData.map(club => ({
+        return currentClubsData.map((club) => ({
           ...club,
-          position_change: 0
+          position_change: 0,
         }))
       }
 
       // Calcular ranking de clubes de la temporada anterior
       const previousClubGroups: { [key: string]: any[] } = {}
-      
-      previousSeasonData.forEach(team => {
+
+      previousSeasonData.forEach((team) => {
         let clubKey = team.team_name
         if (team.team_name.match(/\s+[B-E]$/)) {
           clubKey = team.team_name.replace(/\s+[B-E]$/, '')
         }
-        
+
         if (!previousClubGroups[clubKey]) {
           previousClubGroups[clubKey] = []
         }
         previousClubGroups[clubKey].push(team)
       })
 
-      const previousClubsRanking = Object.entries(previousClubGroups).map(([clubName, teams]) => {
-        let totalClubPoints = 0
-        
-        teams.forEach(team => {
-          totalClubPoints += team.total_points || 0
+      const previousClubsRanking = Object.entries(previousClubGroups)
+        .map(([clubName, teams]) => {
+          let totalClubPoints = 0
+
+          teams.forEach((team) => {
+            totalClubPoints += team.total_points || 0
+          })
+
+          return {
+            team_id: teams[0]?.team_id,
+            team_name: clubName,
+            total_points: totalClubPoints,
+          }
         })
-        
-        return {
-          team_id: teams[0]?.team_id,
-          team_name: clubName,
-          total_points: totalClubPoints
-        }
-      }).sort((a, b) => b.total_points - a.total_points)
+        .sort((a, b) => b.total_points - a.total_points)
 
       // Crear mapa de posiciones anteriores (usando team_name como clave para clubes)
-      const previousPositionsMap = new Map(
-        previousClubsRanking.map((club, index) => [club.team_name, index + 1])
-      )
+      const previousPositionsMap = new Map(previousClubsRanking.map((club, index) => [club.team_name, index + 1]))
 
       // Calcular position_change
       return currentClubsData.map((club, index) => {
         const currentPosition = index + 1
         const previousPosition = previousPositionsMap.get(club.team_name)
-        const positionChange = previousPosition !== undefined 
-          ? previousPosition - currentPosition 
-          : 0
+        const positionChange = previousPosition !== undefined ? previousPosition - currentPosition : 0
 
         return {
           ...club,
-          position_change: positionChange
+          position_change: positionChange,
         }
       })
     } catch (error) {
       console.error('Error calculando position_change de clubes:', error)
-      return currentClubsData.map(club => ({
+      return currentClubsData.map((club) => ({
         ...club,
-        position_change: 0
+        position_change: 0,
       }))
     }
   }
@@ -1723,7 +1782,7 @@ const RankingPageNew: React.FC = () => {
       // Respaldo por sufijo del nombre si aún no hay relaciones cargadas
       const clubGroups: { [key: string]: any[] } = {}
 
-      data.forEach(team => {
+      data.forEach((team) => {
         let clubKey = team.team_name
         if (team.team_name.match(/\s+[B-E]$/)) {
           clubKey = team.team_name.replace(/\s+[B-E]$/, '')
@@ -1749,15 +1808,13 @@ const RankingPageNew: React.FC = () => {
             return 0
           })
 
-          sortedTeams.forEach(team => {
+          sortedTeams.forEach((team) => {
             totalClubPoints += team.total_points || 0
             totalTournaments += team.tournaments_count || 0
 
-            Object.entries(team.season_breakdown || {}).forEach(
-              ([season, seasonData]: [string, any]) => {
-                allSeasons[season] = (allSeasons[season] || 0) + seasonData.base_points
-              }
-            )
+            Object.entries(team.season_breakdown || {}).forEach(([season, seasonData]: [string, any]) => {
+              allSeasons[season] = (allSeasons[season] || 0) + seasonData.base_points
+            })
           })
 
           const mainTeam = sortedTeams[0]
@@ -1774,10 +1831,8 @@ const RankingPageNew: React.FC = () => {
             is_club: true,
             teams_count: sortedTeams.length,
             position_change: 0,
-            member_team_ids: sortedTeams.map(t => t.team_id),
-            member_team_names: Object.fromEntries(
-              sortedTeams.map(t => [t.team_id, t.team_name])
-            ),
+            member_team_ids: sortedTeams.map((t) => t.team_id),
+            member_team_names: Object.fromEntries(sortedTeams.map((t) => [t.team_id, t.team_name])),
           }
         })
         .sort((a, b) => b.total_points - a.total_points)
@@ -1802,9 +1857,9 @@ const RankingPageNew: React.FC = () => {
   // Funciones para análisis de equipos
   const handleTeamSelection = (teamId: string, isSelected: boolean) => {
     if (isSelected) {
-      setSelectedTeamsForAnalysis(prev => [...prev, teamId])
+      setSelectedTeamsForAnalysis((prev) => [...prev, teamId])
     } else {
-      setSelectedTeamsForAnalysis(prev => prev.filter(id => id !== teamId))
+      setSelectedTeamsForAnalysis((prev) => prev.filter((id) => id !== teamId))
     }
   }
 
@@ -1818,10 +1873,7 @@ const RankingPageNew: React.FC = () => {
 
       // Obtener historial de rankings para cada equipo seleccionado
       const historyPromises = selectedTeamsForAnalysis.map(async (teamId) => {
-        const history = await teamSeasonRankingsService.getTeamRankingHistory(
-          teamId,
-          selectedSurface as any
-        )
+        const history = await teamSeasonRankingsService.getTeamRankingHistory(teamId, selectedSurface as any)
         return { teamId, history }
       })
 
@@ -1834,7 +1886,7 @@ const RankingPageNew: React.FC = () => {
         .select(`id, ${TEAM_RANKING_NAME_SELECT}, region:regions(name)`)
         .in('id', teamIds)
 
-      const teamsMap = new Map(teamsData?.map(t => [t.id, t]) || [])
+      const teamsMap = new Map(teamsData?.map((t) => [t.id, t]) || [])
 
       return histories.map(({ teamId, history }) => {
         const team = teamsMap.get(teamId)
@@ -1842,16 +1894,16 @@ const RankingPageNew: React.FC = () => {
           team_id: teamId,
           team_name: getTeamDisplayNameForCategory(team, selectedSurface),
           region_name: team?.region?.name || 'Sin región',
-          data: history.map(h => ({
+          data: history.map((h) => ({
             season: h.season,
             points: h.points,
-            position: h.rank
-          }))
+            position: h.rank,
+          })),
         }
       })
     },
     enabled: !!selectedSurface && !!selectedCategorySeason && selectedTeamsForAnalysis.length > 0,
-    staleTime: 10 * 60 * 1000
+    staleTime: 10 * 60 * 1000,
   })
 
   // Query optimizada para datos de análisis del ranking general
@@ -1876,7 +1928,7 @@ const RankingPageNew: React.FC = () => {
         .select(`id, ${TEAM_RANKING_NAME_SELECT}, region:regions(name)`)
         .in('id', selectedTeamsForAnalysis)
 
-      const teamsMap = new Map(teamsData?.map(t => [t.id, t]) || [])
+      const teamsMap = new Map(teamsData?.map((t) => [t.id, t]) || [])
 
       return histories.map(({ teamId, history }) => {
         const team = teamsMap.get(teamId)
@@ -1884,53 +1936,51 @@ const RankingPageNew: React.FC = () => {
           team_id: teamId,
           team_name: getTeamDisplayNameForCategory(team),
           region_name: team?.region?.name || 'Sin región',
-          data: history.map(h => ({
+          data: history.map((h) => ({
             season: h.season,
             points: h.points,
-            position: h.rank
-          }))
+            position: h.rank,
+          })),
         }
       })
     },
     enabled: !!referenceSeason && selectedTeamsForAnalysis.length > 0,
-    staleTime: 10 * 60 * 1000
+    staleTime: 10 * 60 * 1000,
   })
 
   const getAnalysisData = () => {
     // Usar datos optimizados si están disponibles
     if (optimizedAnalysisData) {
-      return optimizedAnalysisData.map(team => ({
+      return optimizedAnalysisData.map((team) => ({
         ...team,
         data: team.data.map((d: any) => ({
           season: d.season,
           points: d.points,
           weighted_points: d.points, // Ya incluye coeficientes
-          coefficient: 1 // Ya aplicado
-        }))
+          coefficient: 1, // Ya aplicado
+        })),
       }))
     }
 
     // Fallback al método anterior
-    if (!rankingData || selectedTeamsForAnalysis.length === 0) return [];
+    if (!rankingData || selectedTeamsForAnalysis.length === 0) return []
 
-    const selectedTeamsData = rankingData.filter(team => 
-      selectedTeamsForAnalysis.includes(team.team_id)
-    );
+    const selectedTeamsData = rankingData.filter((team) => selectedTeamsForAnalysis.includes(team.team_id))
 
-    return selectedTeamsData.map(team => {
+    return selectedTeamsData.map((team) => {
       const seasons = Object.keys(team.season_breakdown || {}).sort()
-      const data = seasons.map(season => ({
+      const data = seasons.map((season) => ({
         season,
         points: team.season_breakdown?.[season]?.base_points || 0,
         weighted_points: team.season_breakdown?.[season]?.weighted_points || 0,
-        coefficient: team.season_breakdown?.[season]?.coefficient || 0
+        coefficient: team.season_breakdown?.[season]?.coefficient || 0,
       }))
 
       return {
         team_id: team.team_id,
         team_name: team.team_name,
         region_name: team.region_name,
-        data
+        data,
       }
     })
   }
@@ -1939,42 +1989,44 @@ const RankingPageNew: React.FC = () => {
   const getAnalysisDataForGeneral = (dataSource: any[]) => {
     // Usar datos optimizados si están disponibles
     if (optimizedGeneralAnalysisData) {
-      return optimizedGeneralAnalysisData.map(team => ({
+      return optimizedGeneralAnalysisData.map((team) => ({
         ...team,
-        data: team.data.map((d: any) => ({
-          season: d.season,
-          points: d.points
-        })).filter((d: any) => d.points > 0)
+        data: team.data
+          .map((d: any) => ({
+            season: d.season,
+            points: d.points,
+          }))
+          .filter((d: any) => d.points > 0),
       }))
     }
 
     // Fallback al método anterior
-    const selectedTeamsData = dataSource.filter(team => 
-      selectedTeamsForAnalysis.includes(team.team_id)
-    )
+    const selectedTeamsData = dataSource.filter((team) => selectedTeamsForAnalysis.includes(team.team_id))
 
     const seasons = getLastFourSeasons(dataSource)
     const analysisData: { [season: string]: { [teamId: string]: number } } = {}
 
-    seasons.forEach(season => {
+    seasons.forEach((season) => {
       analysisData[season] = {}
-      dataSource.forEach(team => {
+      dataSource.forEach((team) => {
         const points = team.season_breakdown?.[season]?.base_points || 0
         analysisData[season][team.team_id] = points
       })
     })
 
-    return selectedTeamsData.map(team => {
-      const data = seasons.map(season => ({
-        season,
-        points: analysisData[season]?.[team.team_id] || 0
-      })).filter(item => item.points > 0)
+    return selectedTeamsData.map((team) => {
+      const data = seasons
+        .map((season) => ({
+          season,
+          points: analysisData[season]?.[team.team_id] || 0,
+        }))
+        .filter((item) => item.points > 0)
 
       return {
         team_id: team.team_id,
         team_name: team.team_name,
         region_name: team.region_name,
-        data
+        data,
       }
     })
   }
@@ -1982,24 +2034,24 @@ const RankingPageNew: React.FC = () => {
   const getPositionAnalysisDataForGeneral = (dataSource: any[]) => {
     // Usar datos optimizados si están disponibles
     if (optimizedGeneralAnalysisData) {
-      return optimizedGeneralAnalysisData.map(team => ({
+      return optimizedGeneralAnalysisData.map((team) => ({
         ...team,
-        data: team.data.map((d: any) => ({
-          season: d.season,
-          position: d.position
-        })).filter((d: any) => d.position !== null)
+        data: team.data
+          .map((d: any) => ({
+            season: d.season,
+            position: d.position,
+          }))
+          .filter((d: any) => d.position !== null),
       }))
     }
 
     // Fallback al método anterior (calcula posiciones en tiempo real)
-    const selectedTeamsData = dataSource.filter(team => 
-      selectedTeamsForAnalysis.includes(team.team_id)
-    )
+    const selectedTeamsData = dataSource.filter((team) => selectedTeamsForAnalysis.includes(team.team_id))
 
     const seasons = getLastFourSeasons(dataSource)
     const positionData: { [season: string]: { [teamId: string]: number } } = {}
 
-    seasons.forEach(season => {
+    seasons.forEach((season) => {
       const seasonRanking = [...dataSource].sort((a, b) => {
         const pointsA = a.season_breakdown?.[season]?.base_points || 0
         const pointsB = b.season_breakdown?.[season]?.base_points || 0
@@ -2012,17 +2064,19 @@ const RankingPageNew: React.FC = () => {
       })
     })
 
-    return selectedTeamsData.map(team => {
-      const data = seasons.map(season => ({
-        season,
-        position: positionData[season]?.[team.team_id] || null
-      })).filter(item => item.position !== null)
+    return selectedTeamsData.map((team) => {
+      const data = seasons
+        .map((season) => ({
+          season,
+          position: positionData[season]?.[team.team_id] || null,
+        }))
+        .filter((item) => item.position !== null)
 
       return {
         team_id: team.team_id,
         team_name: team.team_name,
         region_name: team.region_name,
-        data
+        data,
       }
     })
   }
@@ -2030,27 +2084,27 @@ const RankingPageNew: React.FC = () => {
   const getPositionAnalysisData = () => {
     // Usar datos optimizados si están disponibles
     if (optimizedAnalysisData) {
-      return optimizedAnalysisData.map(team => ({
+      return optimizedAnalysisData.map((team) => ({
         ...team,
-        data: team.data.map((d: any) => ({
-          season: d.season,
-          position: d.position
-        })).filter((d: any) => d.position !== null)
+        data: team.data
+          .map((d: any) => ({
+            season: d.season,
+            position: d.position,
+          }))
+          .filter((d: any) => d.position !== null),
       }))
     }
 
     // Fallback al método anterior (calcula posiciones en tiempo real)
-    if (!rankingData || selectedTeamsForAnalysis.length === 0) return [];
+    if (!rankingData || selectedTeamsForAnalysis.length === 0) return []
 
-    const selectedTeamsData = rankingData.filter(team => 
-      selectedTeamsForAnalysis.includes(team.team_id)
-    );
+    const selectedTeamsData = rankingData.filter((team) => selectedTeamsForAnalysis.includes(team.team_id))
 
     // Calcular posiciones por temporada
     const seasons = getLastFourSeasons(rankingData)
     const positionData: { [season: string]: { [teamId: string]: number } } = {}
 
-    seasons.forEach(season => {
+    seasons.forEach((season) => {
       const seasonRanking = [...rankingData].sort((a, b) => {
         const pointsA = a.season_breakdown?.[season]?.base_points || 0
         const pointsB = b.season_breakdown?.[season]?.base_points || 0
@@ -2063,17 +2117,19 @@ const RankingPageNew: React.FC = () => {
       })
     })
 
-    return selectedTeamsData.map(team => {
-      const data = seasons.map(season => ({
-        season,
-        position: positionData[season]?.[team.team_id] || null
-      })).filter(item => item.position !== null)
+    return selectedTeamsData.map((team) => {
+      const data = seasons
+        .map((season) => ({
+          season,
+          position: positionData[season]?.[team.team_id] || null,
+        }))
+        .filter((item) => item.position !== null)
 
       return {
         team_id: team.team_id,
         team_name: team.team_name,
         region_name: team.region_name,
-        data
+        data,
       }
     })
   }
@@ -2083,30 +2139,29 @@ const RankingPageNew: React.FC = () => {
     queryKey: ['ranking-stats', selectedSurface, seasonToUse, rankingData?.length ?? 0],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      if (!rankingData) return null;
-      
+      if (!rankingData) return null
+
       const totalTeams = rankingData.length
-      const avgPoints = rankingData.length > 0 
-        ? rankingData.reduce((sum, team) => sum + team.total_points, 0) / rankingData.length 
-        : 0
+      const avgPoints =
+        rankingData.length > 0 ? rankingData.reduce((sum, team) => sum + team.total_points, 0) / rankingData.length : 0
 
       // Equipos nuevos: equipos que solo tienen puntos en la temporada actual
-      const newTeams = rankingData.filter(team => {
+      const newTeams = rankingData.filter((team) => {
         const seasons = Object.keys(team.season_breakdown || {})
         return seasons.length === 1 && seasons.includes(referenceSeason || '')
       }).length
 
       // Consistencia: equipos que han mantenido posiciones altas (top 10) en múltiples temporadas
-      const consistentTeams = rankingData.filter(team => {
+      const consistentTeams = rankingData.filter((team) => {
         const seasons = Object.keys(team.season_breakdown || {})
         if (seasons.length < 2) return false
-        
+
         // Verificar si ha estado en top 10 en al menos 2 temporadas
-        const top10Seasons = seasons.filter(season => {
+        const top10Seasons = seasons.filter((season) => {
           const seasonPoints = team.season_breakdown?.[season]?.base_points || 0
           // Calcular posición aproximada basada en puntos (simplificado)
-          const teamsWithMorePoints = rankingData.filter(t => 
-            (t.season_breakdown?.[season]?.base_points || 0) > seasonPoints
+          const teamsWithMorePoints = rankingData.filter(
+            (t) => (t.season_breakdown?.[season]?.base_points || 0) > seasonPoints
           ).length
           return teamsWithMorePoints < 10
         })
@@ -2115,9 +2170,12 @@ const RankingPageNew: React.FC = () => {
 
       // Actividad: promedio de temporadas activas por equipo
       const totalTournaments = rankingData.reduce((sum, team) => {
-        return sum + Object.values(team.season_breakdown || {}).reduce((seasonSum) => {
-          return seasonSum + 1 // Simplificado: contar temporadas como proxy de actividad
-        }, 0)
+        return (
+          sum +
+          Object.values(team.season_breakdown || {}).reduce((seasonSum) => {
+            return seasonSum + 1 // Simplificado: contar temporadas como proxy de actividad
+          }, 0)
+        )
       }, 0)
       const avgActivity = totalTournaments / totalTeams
 
@@ -2126,10 +2184,10 @@ const RankingPageNew: React.FC = () => {
         avg_points: avgPoints,
         new_teams: newTeams,
         consistent_teams: consistentTeams,
-        avg_activity: avgActivity
+        avg_activity: avgActivity,
       }
     },
-    enabled: !!rankingData && activeTab !== 'summary' && activeTab !== 'general'
+    enabled: !!rankingData && activeTab !== 'summary' && activeTab !== 'general',
   })
 
   // Query para estadísticas del ranking general
@@ -2137,31 +2195,33 @@ const RankingPageNew: React.FC = () => {
     queryKey: ['general-ranking-stats', generalSeasonToUse, generalRankingData?.length ?? 0],
     placeholderData: keepPreviousData,
     queryFn: async () => {
-      if (!generalRankingData) return null;
-      
+      if (!generalRankingData) return null
+
       const rankingDataWithChanges = getRankingByType(generalRankingData || [], 'current')
       const totalTeams = rankingDataWithChanges.length
-      const avgPoints = rankingDataWithChanges.length > 0 
-        ? rankingDataWithChanges.reduce((sum, team) => sum + (team.total_points || 0), 0) / rankingDataWithChanges.length 
-        : 0
+      const avgPoints =
+        rankingDataWithChanges.length > 0
+          ? rankingDataWithChanges.reduce((sum, team) => sum + (team.total_points || 0), 0) /
+            rankingDataWithChanges.length
+          : 0
 
       // Equipos nuevos: equipos que solo tienen puntos en la temporada actual
-      const newTeams = rankingDataWithChanges.filter(team => {
+      const newTeams = rankingDataWithChanges.filter((team) => {
         const seasons = Object.keys(team.season_breakdown || {})
         return seasons.length === 1 && seasons.includes(referenceSeason || '')
       }).length
 
       // Consistencia: equipos que han mantenido posiciones altas (top 10) en múltiples temporadas
-      const consistentTeams = rankingDataWithChanges.filter(team => {
+      const consistentTeams = rankingDataWithChanges.filter((team) => {
         const seasons = Object.keys(team.season_breakdown || {})
         if (seasons.length < 2) return false
-        
+
         // Verificar si ha estado en top 10 en al menos 2 temporadas
-        const top10Seasons = seasons.filter(season => {
+        const top10Seasons = seasons.filter((season) => {
           const seasonPoints = team.season_breakdown?.[season]?.base_points || 0
           // Calcular posición aproximada basada en puntos (simplificado)
-          const teamsWithMorePoints = rankingDataWithChanges.filter(t => 
-            (t.season_breakdown?.[season]?.base_points || 0) > seasonPoints
+          const teamsWithMorePoints = rankingDataWithChanges.filter(
+            (t) => (t.season_breakdown?.[season]?.base_points || 0) > seasonPoints
           ).length
           return teamsWithMorePoints < 10
         })
@@ -2179,10 +2239,10 @@ const RankingPageNew: React.FC = () => {
         avg_points: avgPoints,
         new_teams: newTeams,
         consistent_teams: consistentTeams,
-        avg_activity: avgActivity
+        avg_activity: avgActivity,
       }
     },
-    enabled: !!generalRankingData && activeTab === 'general'
+    enabled: !!generalRankingData && activeTab === 'general',
   })
 
   // Calcular estadísticas destacadas
@@ -2193,7 +2253,7 @@ const RankingPageNew: React.FC = () => {
       // Obtener datos de todas las categorías para cálculo global
       const categories = ['beach_mixed', 'beach_open', 'beach_women', 'grass_mixed', 'grass_open', 'grass_women']
       const allCategoryData = await Promise.all(
-        categories.map(cat => hybridRankingService.getRankingFromSeasonPoints(cat as any, referenceSeason))
+        categories.map((cat) => hybridRankingService.getRankingFromSeasonPoints(cat as any, referenceSeason))
       )
 
       // 1. Mejor clasificado global (suma de los 6 rankings)
@@ -2208,7 +2268,7 @@ const RankingPageNew: React.FC = () => {
 
       // 4. Total equipos únicos
       const uniqueTeams = allRankingsData.reduce((acc, team) => {
-        if (!acc.find(t => t.team_id === team.team_id)) {
+        if (!acc.find((t) => t.team_id === team.team_id)) {
           acc.push(team)
         }
         return acc
@@ -2227,41 +2287,48 @@ const RankingPageNew: React.FC = () => {
         biggestRise?.team_id,
         mostPointsGained?.team_id,
         bestFilial?.team_id,
-        bestHistorical?.team_id
+        bestHistorical?.team_id,
       ].filter(Boolean) as string[]
 
       let logosMap = new Map<string, string | null>()
       if (teamIdsToFetch.length > 0 && supabase) {
-        const { data: teamsData } = await supabase
-          .from('teams')
-          .select('id, logo')
-          .in('id', teamIdsToFetch)
-        
-        logosMap = new Map(teamsData?.map(team => [team.id, team.logo]) || [])
+        const { data: teamsData } = await supabase.from('teams').select('id, logo').in('id', teamIdsToFetch)
+
+        logosMap = new Map(teamsData?.map((team) => [team.id, team.logo]) || [])
       }
 
       return {
-        bestGlobalTeam: bestGlobalTeam ? {
-          ...bestGlobalTeam,
-          logo: logosMap.get(bestGlobalTeam.team_id) || null
-        } : null,
-        biggestRise: biggestRise ? {
-          ...biggestRise,
-          logo: logosMap.get(biggestRise.team_id) || null
-        } : null,
-        mostPointsGained: mostPointsGained ? {
-          ...mostPointsGained,
-          logo: logosMap.get(mostPointsGained.team_id) || null
-        } : null,
+        bestGlobalTeam: bestGlobalTeam
+          ? {
+              ...bestGlobalTeam,
+              logo: logosMap.get(bestGlobalTeam.team_id) || null,
+            }
+          : null,
+        biggestRise: biggestRise
+          ? {
+              ...biggestRise,
+              logo: logosMap.get(biggestRise.team_id) || null,
+            }
+          : null,
+        mostPointsGained: mostPointsGained
+          ? {
+              ...mostPointsGained,
+              logo: logosMap.get(mostPointsGained.team_id) || null,
+            }
+          : null,
         totalTeams,
-        bestFilial: bestFilial ? {
-          ...bestFilial,
-          logo: logosMap.get(bestFilial.team_id) || null
-        } : null,
-        bestHistorical: bestHistorical ? {
-          ...bestHistorical,
-          logo: logosMap.get(bestHistorical.team_id) || null
-        } : null
+        bestFilial: bestFilial
+          ? {
+              ...bestFilial,
+              logo: logosMap.get(bestFilial.team_id) || null,
+            }
+          : null,
+        bestHistorical: bestHistorical
+          ? {
+              ...bestHistorical,
+              logo: logosMap.get(bestHistorical.team_id) || null,
+            }
+          : null,
       }
     } catch (error) {
       console.error('Error calculating highlight stats:', error)
@@ -2271,15 +2338,17 @@ const RankingPageNew: React.FC = () => {
 
   // Función auxiliar para calcular ranking global
   const calculateGlobalRanking = (allCategoryData: any[][]) => {
-    const teamGlobalPoints: { [key: string]: { team: any, totalPoints: number } } = {}
-    
-    allCategoryData.forEach(categoryData => {
+    const teamGlobalPoints: {
+      [key: string]: { team: any; totalPoints: number }
+    } = {}
+
+    allCategoryData.forEach((categoryData) => {
       categoryData.forEach((team, index) => {
         const teamId = team.team_id
         if (!teamGlobalPoints[teamId]) {
           teamGlobalPoints[teamId] = {
             team: team,
-            totalPoints: 0
+            totalPoints: 0,
           }
         }
         teamGlobalPoints[teamId].totalPoints += team.total_points || 0
@@ -2291,7 +2360,7 @@ const RankingPageNew: React.FC = () => {
       .map((item, index) => ({
         ...item.team,
         global_points: item.totalPoints,
-        global_position: index + 1
+        global_position: index + 1,
       }))
   }
 
@@ -2313,12 +2382,14 @@ const RankingPageNew: React.FC = () => {
       // Usamos la subtemporada más reciente disponible
       const { data: rankingsData, error } = await supabase
         .from('team_season_rankings')
-        .select(`
+        .select(
+          `
           team_id,
           ${rankColumn},
           ${pointsColumn},
           teams(${TEAM_RANKING_NAME_SELECT})
-        `)
+        `
+        )
         .eq('season', previousSeason)
         .not(rankColumn, 'is', null)
         .order(rankColumn, { ascending: true })
@@ -2337,7 +2408,7 @@ const RankingPageNew: React.FC = () => {
         team_id: row.team_id,
         team_name: getTeamDisplayNameForCategory(row.teams),
         total_points: parseFloat(row[pointsColumn] || 0),
-        ranking_position: row[rankColumn]
+        ranking_position: row[rankColumn],
       }))
     } catch (error) {
       console.error('Error obteniendo ranking de temporada anterior:', error)
@@ -2361,12 +2432,14 @@ const RankingPageNew: React.FC = () => {
       // Obtener ranking de la categoría para la temporada anterior
       const { data: rankingsData, error } = await supabase
         .from('team_season_rankings')
-        .select(`
+        .select(
+          `
           team_id,
           ${rankColumn},
           ${pointsColumn},
           teams(${TEAM_RANKING_NAME_SELECT})
-        `)
+        `
+        )
         .eq('season', previousSeason)
         .not(rankColumn, 'is', null)
         .order(rankColumn, { ascending: true })
@@ -2385,7 +2458,7 @@ const RankingPageNew: React.FC = () => {
         team_id: row.team_id,
         team_name: getTeamDisplayNameForCategory(row.teams, category),
         total_points: parseFloat(row[pointsColumn] || 0),
-        ranking_position: row[rankColumn]
+        ranking_position: row[rankColumn],
       }))
     } catch (error) {
       console.error('Error obteniendo ranking de categoría de temporada anterior:', error)
@@ -2398,27 +2471,25 @@ const RankingPageNew: React.FC = () => {
   // con su posición en la temporada anterior (datos reales)
   const calculateBiggestRise = async (allCategoryData: any[][], referenceSeason: string) => {
     const globalRanking = calculateGlobalRanking(allCategoryData)
-    
+
     // Obtener ranking global de la temporada anterior
     const previousGlobalRanking = await getPreviousSeasonGlobalRanking(referenceSeason)
-    
+
     // Si no hay datos de la temporada anterior, retornar null
     if (!previousGlobalRanking || previousGlobalRanking.length === 0) {
       console.warn('No hay datos de la temporada anterior para calcular mayor subida')
       return null
     }
-    
+
     // Crear mapa de posiciones anteriores por team_id
-    const previousPositionMap = new Map(
-      previousGlobalRanking.map((team) => [team.team_id, team.ranking_position || 0])
-    )
-    
+    const previousPositionMap = new Map(previousGlobalRanking.map((team) => [team.team_id, team.ranking_position || 0]))
+
     let biggestRise = { team: null as any, positions: 0 }
-    
+
     // Comparar posición actual con posición anterior
     globalRanking.forEach((team, currentPosition) => {
       const previousPosition = previousPositionMap.get(team.team_id)
-      
+
       // Solo considerar equipos que estaban en la temporada anterior
       if (previousPosition !== undefined) {
         const positionsGained = previousPosition - (currentPosition + 1)
@@ -2427,7 +2498,7 @@ const RankingPageNew: React.FC = () => {
         }
       }
     })
-    
+
     return biggestRise.team ? { ...biggestRise.team, positions_gained: biggestRise.positions } : null
   }
 
@@ -2436,27 +2507,25 @@ const RankingPageNew: React.FC = () => {
   // con sus puntos de la temporada anterior (datos reales)
   const calculateMostPointsGained = async (allCategoryData: any[][], referenceSeason: string) => {
     const globalRanking = calculateGlobalRanking(allCategoryData)
-    
+
     // Obtener ranking global de la temporada anterior
     const previousGlobalRanking = await getPreviousSeasonGlobalRanking(referenceSeason)
-    
+
     // Si no hay datos de la temporada anterior, retornar null
     if (!previousGlobalRanking || previousGlobalRanking.length === 0) {
       console.warn('No hay datos de la temporada anterior para calcular más puntos ganados')
       return null
     }
-    
+
     // Crear mapa de puntos anteriores por team_id
-    const previousPointsMap = new Map(
-      previousGlobalRanking.map(team => [team.team_id, team.total_points || 0])
-    )
-    
+    const previousPointsMap = new Map(previousGlobalRanking.map((team) => [team.team_id, team.total_points || 0]))
+
     let mostPointsGained = { team: null as any, points_gained: 0 }
-    
+
     // Comparar puntos actuales con puntos anteriores
-    globalRanking.forEach(team => {
+    globalRanking.forEach((team) => {
       const previousPoints = previousPointsMap.get(team.team_id)
-      
+
       // Solo considerar equipos que estaban en la temporada anterior
       if (previousPoints !== undefined) {
         const pointsGained = team.global_points - previousPoints
@@ -2465,8 +2534,13 @@ const RankingPageNew: React.FC = () => {
         }
       }
     })
-    
-    return mostPointsGained.team ? { ...mostPointsGained.team, points_gained: mostPointsGained.points_gained } : null
+
+    return mostPointsGained.team
+      ? {
+          ...mostPointsGained.team,
+          points_gained: mostPointsGained.points_gained,
+        }
+      : null
   }
 
   // Función auxiliar para calcular mejor histórico
@@ -2513,10 +2587,7 @@ const RankingPageNew: React.FC = () => {
 
       allSeasonData.forEach((row: any) => {
         const teamId = row.team_id
-        const totalPoints = columns.reduce(
-          (sum, col) => sum + (parseFloat(row[col]) || 0),
-          0
-        )
+        const totalPoints = columns.reduce((sum, col) => sum + (parseFloat(row[col]) || 0), 0)
         if (totalPoints <= 0) return
 
         if (!teamTotalPoints[teamId]) {
@@ -2548,7 +2619,7 @@ const RankingPageNew: React.FC = () => {
       return {
         team_id: bestHistoricalTeam.team_id,
         team_name: teamData.name,
-        historical_points: bestHistoricalTeam.total_points
+        historical_points: bestHistoricalTeam.total_points,
       }
     } catch (error) {
       console.error('Error calculando mejor histórico:', error)
@@ -2561,36 +2632,33 @@ const RankingPageNew: React.FC = () => {
   // Un filial es un equipo secundario que pertenece a un club principal
   const calculateBestFilial = async (allCategoryData: any[][]) => {
     const globalRanking = calculateGlobalRanking(allCategoryData)
-    
+
     // Obtener información de isFilial de la tabla teams ya que no viene en el ranking
     if (!supabase) {
       console.warn('Supabase no disponible para obtener información de filiales')
       return null
     }
-    
-    const teamIds = globalRanking.map(team => team.team_id)
-    const { data: teamsData, error } = await supabase
-      .from('teams')
-      .select('id, isFilial')
-      .in('id', teamIds)
-    
+
+    const teamIds = globalRanking.map((team) => team.team_id)
+    const { data: teamsData, error } = await supabase.from('teams').select('id, isFilial').in('id', teamIds)
+
     if (error) {
       console.error('Error obteniendo información de filiales:', error)
       return null
     }
-    
+
     // Crear mapa de isFilial por team_id
-    const filialMap = new Map(teamsData?.map(team => [team.id, team.isFilial]) || [])
-    
+    const filialMap = new Map(teamsData?.map((team) => [team.id, team.isFilial]) || [])
+
     // Enriquecer el ranking global con información de isFilial
-    const enrichedRanking = globalRanking.map(team => ({
+    const enrichedRanking = globalRanking.map((team) => ({
       ...team,
-      isFilial: filialMap.get(team.team_id) || false
+      isFilial: filialMap.get(team.team_id) || false,
     }))
-    
+
     // Buscar el primer equipo que sea filial en el ranking global (ordenado por puntos)
-    const bestFilial = enrichedRanking.find(team => team.isFilial === true)
-    
+    const bestFilial = enrichedRanking.find((team) => team.isFilial === true)
+
     return bestFilial || null
   }
 
@@ -2600,12 +2668,15 @@ const RankingPageNew: React.FC = () => {
 
     try {
       // 1. Líder actual (mejor equipo en la categoría)
-      const categoryLeader = categoryData.length > 0 ? {
-        team_id: categoryData[0].team_id,
-        team_name: categoryData[0].team_name,
-        logo: categoryData[0].logo,
-        category_points: categoryData[0].total_points || 0
-      } : null
+      const categoryLeader =
+        categoryData.length > 0
+          ? {
+              team_id: categoryData[0].team_id,
+              team_name: categoryData[0].team_name,
+              logo: categoryData[0].logo,
+              category_points: categoryData[0].total_points || 0,
+            }
+          : null
 
       // 2. Equipo revelación (más puntos ganados comparando con temporada anterior)
       const categoryRevelation = await calculateCategoryMostPointsGained(category, categoryData, categorySeason)
@@ -2620,12 +2691,12 @@ const RankingPageNew: React.FC = () => {
       const categoryBestHistorical = await calculateCategoryBestHistorical(category)
 
       // 6. Equipos nuevos (equipos que solo tienen puntos en la temporada actual)
-      const categoryNewTeamsList = categoryData.filter(team => {
+      const categoryNewTeamsList = categoryData.filter((team) => {
         const seasons = Object.keys(team.season_breakdown || {})
         return seasons.length === 1 && seasons.includes(categorySeason)
       })
       const categoryNewTeams = categoryNewTeamsList.length
-      const categoryNewTeamsNames = categoryNewTeamsList.map(team => team.team_name).slice(0, 5) // Limitar a 5 nombres para no saturar
+      const categoryNewTeamsNames = categoryNewTeamsList.map((team) => team.team_name).slice(0, 5) // Limitar a 5 nombres para no saturar
 
       // Obtener logos de los equipos destacados
       const teamIdsToFetch = [
@@ -2633,22 +2704,23 @@ const RankingPageNew: React.FC = () => {
         categoryRevelation?.team_id,
         categoryBiggestRise?.team_id,
         categoryBestFilial?.team_id,
-        categoryBestHistorical?.team_id
+        categoryBestHistorical?.team_id,
       ].filter(Boolean)
 
       if (teamIdsToFetch.length > 0 && supabase) {
-        const { data: teamsData } = await supabase
-          .from('teams')
-          .select('id, logo')
-          .in('id', teamIdsToFetch)
+        const { data: teamsData } = await supabase.from('teams').select('id, logo').in('id', teamIdsToFetch)
 
-        const logoMap = new Map(teamsData?.map(team => [team.id, team.logo]) || [])
+        const logoMap = new Map(teamsData?.map((team) => [team.id, team.logo]) || [])
 
         if (categoryLeader) categoryLeader.logo = logoMap.get(categoryLeader.team_id) || categoryLeader.logo
-        if (categoryRevelation) categoryRevelation.logo = logoMap.get(categoryRevelation.team_id) || categoryRevelation.logo
-        if (categoryBiggestRise) categoryBiggestRise.logo = logoMap.get(categoryBiggestRise.team_id) || categoryBiggestRise.logo
-        if (categoryBestFilial) categoryBestFilial.logo = logoMap.get(categoryBestFilial.team_id) || categoryBestFilial.logo
-        if (categoryBestHistorical) categoryBestHistorical.logo = logoMap.get(categoryBestHistorical.team_id) || categoryBestHistorical.logo
+        if (categoryRevelation)
+          categoryRevelation.logo = logoMap.get(categoryRevelation.team_id) || categoryRevelation.logo
+        if (categoryBiggestRise)
+          categoryBiggestRise.logo = logoMap.get(categoryBiggestRise.team_id) || categoryBiggestRise.logo
+        if (categoryBestFilial)
+          categoryBestFilial.logo = logoMap.get(categoryBestFilial.team_id) || categoryBestFilial.logo
+        if (categoryBestHistorical)
+          categoryBestHistorical.logo = logoMap.get(categoryBestHistorical.team_id) || categoryBestHistorical.logo
       }
 
       return {
@@ -2658,7 +2730,7 @@ const RankingPageNew: React.FC = () => {
         categoryBestFilial,
         categoryBestHistorical,
         categoryNewTeams,
-        categoryNewTeamsNames
+        categoryNewTeamsNames,
       }
     } catch (error) {
       console.error('Error calculando estadísticas destacadas de categoría:', error)
@@ -2689,7 +2761,7 @@ const RankingPageNew: React.FC = () => {
         const positionsGained = previousPosition - currentPosition
         return {
           ...team,
-          positions_gained: positionsGained
+          positions_gained: positionsGained,
         }
       })
       .filter(Boolean)
@@ -2698,15 +2770,13 @@ const RankingPageNew: React.FC = () => {
     if (teamsWithRise.length === 0) return null
 
     // Encontrar el equipo con mayor subida
-    const biggestRise = teamsWithRise.reduce((max, team) => 
-      team.positions_gained > max.positions_gained ? team : max
-    )
+    const biggestRise = teamsWithRise.reduce((max, team) => (team.positions_gained > max.positions_gained ? team : max))
 
     return {
       team_id: biggestRise.team_id,
       team_name: biggestRise.team_name,
       logo: biggestRise.logo,
-      positions_gained: biggestRise.positions_gained
+      positions_gained: biggestRise.positions_gained,
     }
   }
 
@@ -2719,28 +2789,26 @@ const RankingPageNew: React.FC = () => {
     if (!previousCategoryRanking || previousCategoryRanking.length === 0) return null
 
     // Crear mapa de puntos anteriores
-    const previousPointsMap = new Map(
-      previousCategoryRanking.map(team => [team.team_id, team.total_points || 0])
-    )
+    const previousPointsMap = new Map(previousCategoryRanking.map((team) => [team.team_id, team.total_points || 0]))
 
     // Calcular puntos ganados
     const teamsWithPointsGained = categoryData
-      .map(team => {
+      .map((team) => {
         const currentPoints = team.total_points || 0
         const previousPoints = previousPointsMap.get(team.team_id) || 0
         const pointsGained = currentPoints - previousPoints
 
         return {
           ...team,
-          points_gained: pointsGained
+          points_gained: pointsGained,
         }
       })
-      .filter(team => team.points_gained > 0)
+      .filter((team) => team.points_gained > 0)
 
     if (teamsWithPointsGained.length === 0) return null
 
     // Encontrar el equipo con más puntos ganados
-    const mostPointsGained = teamsWithPointsGained.reduce((max, team) => 
+    const mostPointsGained = teamsWithPointsGained.reduce((max, team) =>
       team.points_gained > max.points_gained ? team : max
     )
 
@@ -2748,7 +2816,7 @@ const RankingPageNew: React.FC = () => {
       team_id: mostPointsGained.team_id,
       team_name: mostPointsGained.team_name,
       logo: mostPointsGained.logo,
-      points_gained: mostPointsGained.points_gained
+      points_gained: mostPointsGained.points_gained,
     }
   }
 
@@ -2761,11 +2829,8 @@ const RankingPageNew: React.FC = () => {
       return null
     }
 
-    const teamIds = categoryData.map(team => team.team_id)
-    const { data: teamsData, error } = await supabase
-      .from('teams')
-      .select('id, isFilial')
-      .in('id', teamIds)
+    const teamIds = categoryData.map((team) => team.team_id)
+    const { data: teamsData, error } = await supabase.from('teams').select('id, isFilial').in('id', teamIds)
 
     if (error) {
       console.error('Error obteniendo información de filiales:', error)
@@ -2773,10 +2838,10 @@ const RankingPageNew: React.FC = () => {
     }
 
     // Crear mapa de isFilial por team_id
-    const filialMap = new Map(teamsData?.map(team => [team.id, team.isFilial]) || [])
+    const filialMap = new Map(teamsData?.map((team) => [team.id, team.isFilial]) || [])
 
     // Buscar el primer equipo que sea filial en el ranking (ordenado por puntos)
-    const bestFilial = categoryData.find(team => filialMap.get(team.team_id) === true)
+    const bestFilial = categoryData.find((team) => filialMap.get(team.team_id) === true)
 
     if (!bestFilial) return null
 
@@ -2784,7 +2849,7 @@ const RankingPageNew: React.FC = () => {
       team_id: bestFilial.team_id,
       team_name: bestFilial.team_name,
       logo: bestFilial.logo,
-      category_points: bestFilial.total_points || 0
+      category_points: bestFilial.total_points || 0,
     }
   }
 
@@ -2798,12 +2863,12 @@ const RankingPageNew: React.FC = () => {
 
       // Mapear categoría a columna en team_season_points
       const categoryColumnMap: { [key: string]: string } = {
-        'beach_mixed': 'beach_mixed_points',
-        'beach_open': 'beach_open_points',
-        'beach_women': 'beach_women_points',
-        'grass_mixed': 'grass_mixed_points',
-        'grass_open': 'grass_open_points',
-        'grass_women': 'grass_women_points'
+        beach_mixed: 'beach_mixed_points',
+        beach_open: 'beach_open_points',
+        beach_women: 'beach_women_points',
+        grass_mixed: 'grass_mixed_points',
+        grass_open: 'grass_open_points',
+        grass_women: 'grass_women_points',
       }
 
       const columnName = categoryColumnMap[category]
@@ -2854,7 +2919,7 @@ const RankingPageNew: React.FC = () => {
         team_id: teamData.id,
         team_name: getTeamDisplayNameForCategory(teamData, category),
         logo: teamData.logo,
-        historical_points: bestHistoricalPoints
+        historical_points: bestHistoricalPoints,
       }
     } catch (error) {
       console.error('Error calculando el mejor histórico de categoría:', error)
@@ -2863,21 +2928,21 @@ const RankingPageNew: React.FC = () => {
   }
 
   // Función para calcular estadísticas destacadas del ranking general / combinado
-  const getGeneralHighlightStats = async (
-    generalData: any[],
-    previousRanking?: any[] | null
-  ) => {
+  const getGeneralHighlightStats = async (generalData: any[], previousRanking?: any[] | null) => {
     if (!generalData || generalData.length === 0) return null
 
     try {
       const rankingDataWithChanges = getRankingByType(generalData, 'current')
 
-      const generalLeader = rankingDataWithChanges.length > 0 ? {
-        team_id: rankingDataWithChanges[0].team_id,
-        team_name: rankingDataWithChanges[0].team_name,
-        logo: rankingDataWithChanges[0].logo,
-        global_points: rankingDataWithChanges[0].total_points || 0
-      } : null
+      const generalLeader =
+        rankingDataWithChanges.length > 0
+          ? {
+              team_id: rankingDataWithChanges[0].team_id,
+              team_name: rankingDataWithChanges[0].team_name,
+              logo: rankingDataWithChanges[0].logo,
+              global_points: rankingDataWithChanges[0].total_points || 0,
+            }
+          : null
 
       const generalRevelation = await calculateGeneralMostPointsGained(
         generalData,
@@ -2893,40 +2958,36 @@ const RankingPageNew: React.FC = () => {
 
       const generalBestFilial = await calculateGeneralBestFilial(rankingDataWithChanges)
 
-      const surfacesForHistorical =
-        selectedCombinedType === 'all'
-          ? undefined
-          : COMBINED_SURFACES[selectedCombinedType]
+      const surfacesForHistorical = selectedCombinedType === 'all' ? undefined : COMBINED_SURFACES[selectedCombinedType]
       const generalBestHistorical = await calculateBestHistorical(surfacesForHistorical)
 
-      const generalNewTeamsList = rankingDataWithChanges.filter(team => {
+      const generalNewTeamsList = rankingDataWithChanges.filter((team) => {
         const seasons = Object.keys(team.season_breakdown || {})
         return seasons.length === 1 && seasons.includes(generalSeasonToUse || '')
       })
       const generalNewTeams = generalNewTeamsList.length
-      const generalNewTeamsNames = generalNewTeamsList.map(team => team.team_name).slice(0, 5)
+      const generalNewTeamsNames = generalNewTeamsList.map((team) => team.team_name).slice(0, 5)
 
       const teamIdsToFetch = [
         generalLeader?.team_id,
         generalRevelation?.team_id,
         generalBiggestRise?.team_id,
         generalBestFilial?.team_id,
-        generalBestHistorical?.team_id
+        generalBestHistorical?.team_id,
       ].filter(Boolean)
 
       if (teamIdsToFetch.length > 0 && supabase) {
-        const { data: teamsData } = await supabase
-          .from('teams')
-          .select('id, logo')
-          .in('id', teamIdsToFetch)
+        const { data: teamsData } = await supabase.from('teams').select('id, logo').in('id', teamIdsToFetch)
 
-        const logoMap = new Map(teamsData?.map(team => [team.id, team.logo]) || [])
+        const logoMap = new Map(teamsData?.map((team) => [team.id, team.logo]) || [])
 
         if (generalLeader) generalLeader.logo = logoMap.get(generalLeader.team_id) ?? generalLeader.logo
         if (generalRevelation) generalRevelation.logo = logoMap.get(generalRevelation.team_id) ?? generalRevelation.logo
-        if (generalBiggestRise) generalBiggestRise.logo = logoMap.get(generalBiggestRise.team_id) ?? generalBiggestRise.logo
+        if (generalBiggestRise)
+          generalBiggestRise.logo = logoMap.get(generalBiggestRise.team_id) ?? generalBiggestRise.logo
         if (generalBestFilial) generalBestFilial.logo = logoMap.get(generalBestFilial.team_id) ?? generalBestFilial.logo
-        if (generalBestHistorical) generalBestHistorical.logo = logoMap.get(generalBestHistorical.team_id) ?? generalBestHistorical.logo
+        if (generalBestHistorical)
+          generalBestHistorical.logo = logoMap.get(generalBestHistorical.team_id) ?? generalBestHistorical.logo
       }
 
       return {
@@ -2936,7 +2997,7 @@ const RankingPageNew: React.FC = () => {
         generalBestFilial,
         generalBestHistorical,
         generalNewTeams,
-        generalNewTeamsNames
+        generalNewTeamsNames,
       }
     } catch (error) {
       console.error('Error calculando estadísticas destacadas del ranking general:', error)
@@ -2961,10 +3022,7 @@ const RankingPageNew: React.FC = () => {
     if (!previousGlobalRanking || previousGlobalRanking.length === 0) return null
 
     const previousPositionsMap = new Map(
-      previousGlobalRanking.map((team, index) => [
-        team.team_id,
-        team.ranking_position || index + 1,
-      ])
+      previousGlobalRanking.map((team, index) => [team.team_id, team.ranking_position || index + 1])
     )
 
     const teamsWithRise = rankingDataWithChanges
@@ -2976,7 +3034,7 @@ const RankingPageNew: React.FC = () => {
         const positionsGained = previousPosition - currentPosition
         return {
           ...team,
-          positions_gained: positionsGained
+          positions_gained: positionsGained,
         }
       })
       .filter(Boolean)
@@ -2984,15 +3042,13 @@ const RankingPageNew: React.FC = () => {
 
     if (teamsWithRise.length === 0) return null
 
-    const biggestRise = teamsWithRise.reduce((max, team) => 
-      team.positions_gained > max.positions_gained ? team : max
-    )
+    const biggestRise = teamsWithRise.reduce((max, team) => (team.positions_gained > max.positions_gained ? team : max))
 
     return {
       team_id: biggestRise.team_id,
       team_name: biggestRise.team_name,
       logo: biggestRise.logo,
-      positions_gained: biggestRise.positions_gained
+      positions_gained: biggestRise.positions_gained,
     }
   }
 
@@ -3012,26 +3068,24 @@ const RankingPageNew: React.FC = () => {
         : await getPreviousSeasonGlobalRanking(referenceSeason)
     if (!previousGlobalRanking || previousGlobalRanking.length === 0) return null
 
-    const previousPointsMap = new Map(
-      previousGlobalRanking.map(team => [team.team_id, team.total_points || 0])
-    )
+    const previousPointsMap = new Map(previousGlobalRanking.map((team) => [team.team_id, team.total_points || 0]))
 
     const teamsWithPointsGained = rankingDataWithChanges
-      .map(team => {
+      .map((team) => {
         const currentPoints = team.total_points || 0
         const previousPoints = previousPointsMap.get(team.team_id) || 0
         const pointsGained = currentPoints - previousPoints
 
         return {
           ...team,
-          points_gained: pointsGained
+          points_gained: pointsGained,
         }
       })
-      .filter(team => team.points_gained > 0)
+      .filter((team) => team.points_gained > 0)
 
     if (teamsWithPointsGained.length === 0) return null
 
-    const mostPointsGained = teamsWithPointsGained.reduce((max, team) => 
+    const mostPointsGained = teamsWithPointsGained.reduce((max, team) =>
       team.points_gained > max.points_gained ? team : max
     )
 
@@ -3039,7 +3093,7 @@ const RankingPageNew: React.FC = () => {
       team_id: mostPointsGained.team_id,
       team_name: mostPointsGained.team_name,
       logo: mostPointsGained.logo,
-      points_gained: mostPointsGained.points_gained
+      points_gained: mostPointsGained.points_gained,
     }
   }
 
@@ -3052,11 +3106,8 @@ const RankingPageNew: React.FC = () => {
       return null
     }
 
-    const teamIds = generalData.map(team => team.team_id)
-    const { data: teamsData, error } = await supabase
-      .from('teams')
-      .select('id, isFilial')
-      .in('id', teamIds)
+    const teamIds = generalData.map((team) => team.team_id)
+    const { data: teamsData, error } = await supabase.from('teams').select('id, isFilial').in('id', teamIds)
 
     if (error) {
       console.error('Error obteniendo información de filiales:', error)
@@ -3064,10 +3115,10 @@ const RankingPageNew: React.FC = () => {
     }
 
     // Crear mapa de isFilial por team_id
-    const filialMap = new Map(teamsData?.map(team => [team.id, team.isFilial]) || [])
+    const filialMap = new Map(teamsData?.map((team) => [team.id, team.isFilial]) || [])
 
     // Buscar el primer equipo que sea filial en el ranking (ordenado por puntos)
-    const bestFilial = generalData.find(team => filialMap.get(team.team_id) === true)
+    const bestFilial = generalData.find((team) => filialMap.get(team.team_id) === true)
 
     if (!bestFilial) return null
 
@@ -3075,7 +3126,7 @@ const RankingPageNew: React.FC = () => {
       team_id: bestFilial.team_id,
       team_name: bestFilial.team_name,
       logo: bestFilial.logo,
-      global_points: bestFilial.total_points || 0
+      global_points: bestFilial.total_points || 0,
     }
   }
 
@@ -3092,7 +3143,6 @@ const RankingPageNew: React.FC = () => {
     return '='
   }
 
-
   // Renderizar vista de ranking general
   const combinedTypeLabels: Record<CombinedType, string> = {
     all: 'General',
@@ -3103,43 +3153,83 @@ const RankingPageNew: React.FC = () => {
     women: 'Women',
   }
 
-  const renderCombinedSubSelector = () => (
-    <div
-      key="combined-type-selector"
-      className="animate-slide-up mb-2 rounded-xl border border-primary-500/20 bg-gradient-to-r from-brand-subtle via-surface to-accent-50/40 px-3 py-2.5 shadow-sm sm:mb-3 sm:px-4 sm:py-3"
-      role="group"
-      aria-label="Tipo de ranking combinado"
-    >
-      <p className="mb-2 text-xs font-semibold text-brand-strong sm:text-sm">
-        Tipo de ranking combinado
-      </p>
-      <div className="flex gap-1.5 overflow-x-auto scrollbar-thin sm:flex-wrap sm:gap-2 sm:overflow-visible">
-        {(Object.keys(combinedTypeLabels) as CombinedType[]).map((type) => (
-          <button
-            key={type}
-            type="button"
-            onClick={() => {
-              navigate({
-                pathname: `/ranking/${COMBINED_TO_SLUG[type]}`,
-                search: rankingSearchAlCambiarPestana(location.search),
-              })
-            }}
-            className={`min-h-[40px] shrink-0 rounded-xl px-3.5 py-2 text-sm font-semibold transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 sm:min-h-[44px] sm:px-4 ${
-              selectedCombinedType === type
-                ? 'bg-primary-600 text-white shadow-md ring-2 ring-primary-600/20'
-                : 'border border-line bg-surface/90 text-content-muted hover:border-primary-300 hover:bg-brand-subtle hover:text-brand-strong'
-            }`}
-          >
-            {combinedTypeLabels[type]}
-          </button>
-        ))}
+  /** Título legible de la combinación activa (superficie × categoría). */
+  const rankingAxes = slugToAxes(surface)
+  const standingsTitle = rankingAxes ? rankingShortLabel(rankingAxes.surface, rankingAxes.category) : 'Clasificación'
+
+  const renderStandingsHeader = ({
+    season,
+    count,
+    rankingType,
+  }: {
+    season?: string | null
+    count: number
+    rankingType: 'current' | 'historical' | 'clubs'
+  }) => (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 px-4 py-4 sm:px-5">
+      <div className="min-w-0">
+        <p className="eyebrow num">
+          {season ? `Temporada ${formatSeasonLabel(season)}` : 'Temporada'} · {count}{' '}
+          {rankingType === 'clubs' ? 'clubes' : 'equipos'}
+          {rankingType === 'historical' && ' · Suma total histórica'}
+          {rankingType === 'clubs' && ' · Incluye filiales'}
+        </p>
+        <h2 className="mt-1 font-display text-lg font-bold tracking-tight text-content sm:text-xl">
+          {rankingType === 'historical'
+            ? `${standingsTitle} · histórico`
+            : rankingType === 'clubs'
+              ? `${standingsTitle} · clubes`
+              : standingsTitle}
+        </h2>
       </div>
+      <SegmentedControl
+        size="sm"
+        ariaLabel="Modo de vista"
+        value={rankingViewMode}
+        onChange={setRankingViewMode}
+        options={[
+          {
+            value: 'table',
+            label: <span className="hidden sm:inline">Tabla</span>,
+            icon: Table2,
+            ariaLabel: 'Vista de tabla',
+          },
+          {
+            value: 'cards',
+            label: <span className="hidden sm:inline">Tarjetas</span>,
+            icon: LayoutList,
+            ariaLabel: 'Vista de tarjetas',
+          },
+        ]}
+      />
     </div>
   )
 
+  const renderStandingsFooter = (count: number, isClubs: boolean) =>
+    count > 10 ? (
+      <div className="flex justify-center border-t border-line/70 px-4 py-3">
+        <Button
+          variant="ghost"
+          size="sm"
+          iconRight={showAllResults ? ChevronUpIcon : ChevronDownIcon}
+          aria-expanded={showAllResults}
+          onClick={() => {
+            if (showAllResults) {
+              setIsCollapsing(true)
+              setShowAllResults(false)
+            } else {
+              setShowAllResults(true)
+            }
+          }}
+        >
+          {showAllResults ? 'Mostrar solo el top 10' : `Mostrar los ${count} ${isClubs ? 'clubes' : 'equipos'}`}
+        </Button>
+      </div>
+    ) : null
+
   const renderGeneralView = () => {
     const isLoadingAny = selectedCombinedType === 'all' ? isLoadingGeneral : isLoadingCombinedSubset
-    const activeGeneralData = selectedCombinedType === 'all' ? generalRankingData : (combinedSubsetData || [])
+    const activeGeneralData = selectedCombinedType === 'all' ? generalRankingData : combinedSubsetData || []
 
     if (isLoadingAny) {
       return (
@@ -3150,22 +3240,21 @@ const RankingPageNew: React.FC = () => {
     }
 
     // Determinar qué tipo de ranking mostrar según detailedViewMode
-    const rankingTypeToUse = detailedViewMode === 'historical' ? 'historical' :
-                             detailedViewMode === 'clubs' ? 'clubs' : 'current'
+    const rankingTypeToUse =
+      detailedViewMode === 'historical' ? 'historical' : detailedViewMode === 'clubs' ? 'clubs' : 'current'
 
     const baseRankingData = getRankingByType(activeGeneralData || [], rankingTypeToUse)
-    
+
     // Usar datos con position_change calculado si están disponibles, sino usar baseRankingData
-    const finalRankingData = (rankingTypeToUse !== 'current' && generalRankingWithChanges && selectedCombinedType === 'all')
-      ? generalRankingWithChanges
-      : baseRankingData
+    const finalRankingData =
+      rankingTypeToUse !== 'current' && generalRankingWithChanges && selectedCombinedType === 'all'
+        ? generalRankingWithChanges
+        : baseRankingData
     // Si es ranking histórico, mostrar TODAS las temporadas disponibles
     // Si no, mostrar solo las últimas 4
     const allGeneralSeasons = getAllAvailableSeasons(activeGeneralData || [])
-    const currentReferenceSeason = selectedSeasonForGeneralView || defaultGeneralSeason || referenceSeason || allGeneralSeasons[0]
-    const generalSeasonOptions = currentReferenceSeason && !allGeneralSeasons.includes(currentReferenceSeason)
-      ? [currentReferenceSeason, ...allGeneralSeasons]
-      : allGeneralSeasons
+    const currentReferenceSeason =
+      selectedSeasonForGeneralView || defaultGeneralSeason || referenceSeason || allGeneralSeasons[0]
 
     if (!currentReferenceSeason) {
       return (
@@ -3175,27 +3264,26 @@ const RankingPageNew: React.FC = () => {
       )
     }
 
-    const seasons = rankingTypeToUse === 'historical'
-      ? allGeneralSeasons
-      : getLastFourSeasons(activeGeneralData || [], currentReferenceSeason)
+    const seasons =
+      rankingTypeToUse === 'historical'
+        ? allGeneralSeasons
+        : getLastFourSeasons(activeGeneralData || [], currentReferenceSeason)
 
-    const getSeasonPoints = (team: any, season: string) =>
-      getSeasonPointsForRanking(team, season, rankingTypeToUse)
+    const getSeasonPoints = (team: any, season: string) => getSeasonPointsForRanking(team, season, rankingTypeToUse)
 
     // El desglose por torneo debe cubrir exactamente lo que suma la celda.
     const modalidadesDeLaVistaGlobal =
-      selectedCombinedType === 'all'
-        ? TODAS_LAS_MODALIDADES
-        : COMBINED_SURFACES[selectedCombinedType]
+      selectedCombinedType === 'all' ? TODAS_LAS_MODALIDADES : COMBINED_SURFACES[selectedCombinedType]
 
-    const rankingDataWithRecalculatedPoints = rankingTypeToUse === 'current'
-      ? applyPositionChangesAfterSort(
-          recalculateRankingPoints(finalRankingData || [], currentReferenceSeason, 'current'),
-          previousGeneralSeasonData || [],
-          getPreviousSeasonLabel(currentReferenceSeason),
-          'current'
-        )
-      : recalculateRankingPoints(finalRankingData || [], currentReferenceSeason, rankingTypeToUse)
+    const rankingDataWithRecalculatedPoints =
+      rankingTypeToUse === 'current'
+        ? applyPositionChangesAfterSort(
+            recalculateRankingPoints(finalRankingData || [], currentReferenceSeason, 'current'),
+            previousGeneralSeasonData || [],
+            getPreviousSeasonLabel(currentReferenceSeason),
+            'current'
+          )
+        : recalculateRankingPoints(finalRankingData || [], currentReferenceSeason, rankingTypeToUse)
 
     if (!rankingDataWithRecalculatedPoints || rankingDataWithRecalculatedPoints.length === 0) {
       return (
@@ -3203,26 +3291,21 @@ const RankingPageNew: React.FC = () => {
           icon={Trophy}
           title="No hay equipos en el ranking"
           description="Aún no hay equipos con puntos registrados para esta vista."
-          actionLink={{ label: 'Ver campeonatos recientes', href: '/campeonatos' }}
+          actionLink={{
+            label: 'Ver campeonatos recientes',
+            href: '/campeonatos',
+          }}
         />
       )
     }
 
     // Si está en modo análisis o avanzadas, mostrar esas vistas
     if (detailedViewMode === 'analysis') {
-    return (
-        <div className="space-y-6">
-          {renderGeneralAnalysisTab()}
-        </div>
-      )
+      return <div className="space-y-6">{renderGeneralAnalysisTab()}</div>
     }
-    
+
     if (detailedViewMode === 'advanced') {
-      return (
-        <div className="space-y-6">
-          {renderGeneralAdvancedTab()}
-        </div>
-      )
+      return <div className="space-y-6">{renderGeneralAdvancedTab()}</div>
     }
 
     return (
@@ -3230,7 +3313,7 @@ const RankingPageNew: React.FC = () => {
         {/* Estadísticas destacadas del ranking general / combinado activo */}
         {generalHighlightsForView && (
           <div
-            className={`grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 pt-4 items-stretch transition-opacity duration-150 ${generalHighlightsAreStale ? 'opacity-60' : ''}`}
+            className={`-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 xl:grid-cols-6 items-stretch transition-opacity duration-150 ${generalHighlightsAreStale ? 'opacity-60' : ''}`}
           >
             <StatsBlock
               title="Líder Actual"
@@ -3268,7 +3351,11 @@ const RankingPageNew: React.FC = () => {
             <StatsBlock
               title="Mejor Filial"
               value={generalHighlightsForView.generalBestFilial?.team_name || 'Sin filiales'}
-              subtitle={generalHighlightsForView.generalBestFilial ? `${formatPoints(generalHighlightsForView.generalBestFilial.global_points ?? 0, 1)} pts` : 'No hay filiales'}
+              subtitle={
+                generalHighlightsForView.generalBestFilial
+                  ? `${formatPoints(generalHighlightsForView.generalBestFilial.global_points ?? 0, 1)} pts`
+                  : 'No hay filiales'
+              }
               icon={UsersRound}
               color="purple"
               logo={generalHighlightsForView.generalBestFilial?.logo}
@@ -3290,138 +3377,56 @@ const RankingPageNew: React.FC = () => {
             <StatsBlock
               title="Equipos Nuevos"
               value={generalHighlightsForView.generalNewTeams || 0}
-              subtitle={generalHighlightsForView.generalNewTeamsNames && generalHighlightsForView.generalNewTeamsNames.length > 0
-                ? generalHighlightsForView.generalNewTeamsNames.join(', ')
-                : 'En esta temporada'}
+              subtitle={
+                generalHighlightsForView.generalNewTeamsNames &&
+                generalHighlightsForView.generalNewTeamsNames.length > 0
+                  ? generalHighlightsForView.generalNewTeamsNames.join(', ')
+                  : 'En esta temporada'
+              }
               icon={UsersRound}
               color="red"
               tooltip="Equipos nuevos desde que se registran datos en el ranking (solo tienen puntos en la temporada actual de esta vista)."
-          />
-        </div>
+            />
+          </div>
         )}
 
-        {/* Estadísticas destacadas con tooltips (solo para ranking 'all') */}
         {selectedCombinedType === 'all' && generalStats && (
-          <div className="hidden md:grid md:grid-cols-4 gap-4 pt-4">
-            <div className="bg-surface rounded-lg shadow p-4 group relative">
-              <div className="flex items-center">
-                <UsersRound className="w-8 h-8 text-primary-500" />
-                <div className="ml-3">
-                  <p className="text-sm font-medium text-content-subtle">Total Equipos</p>
-                  <p className="text-2xl font-semibold text-content">{generalStats.total_teams}</p>
-                </div>
-              </div>
-              {/* Tooltip */}
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none w-max max-w-[min(16rem,calc(100vw-2rem))] whitespace-normal text-center z-10">
-                Número total de equipos registrados en este ranking
-                <div className="absolute top-full left-1/2 transform -translate-x-1/2 border-4 border-transparent border-t-slate-900"></div>
-              </div>
-            </div>
-            
-            <div className="bg-surface rounded-lg shadow p-4 group relative">
-              <div className="flex items-center">
-                <TrendingUp className="w-8 h-8 text-green-500" />
-                <div className="ml-3">
-                  <p className="text-sm font-medium text-content-subtle">Equipos Nuevos</p>
-                  <p className="text-2xl font-semibold text-content">{generalStats.new_teams}</p>
-                </div>
-              </div>
-              {/* Tooltip */}
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none w-max max-w-[min(16rem,calc(100vw-2rem))] whitespace-normal text-center z-10">
-                Equipos nuevos desde que se registran datos en el ranking{referenceSeason ? ` (solo tienen puntos en ${referenceSeason})` : ''}
-                <div className="absolute top-full left-1/2 transform -translate-x-1/2 border-4 border-transparent border-t-slate-900"></div>
-              </div>
-            </div>
-            
-            <div className="bg-surface rounded-lg shadow p-4 group relative">
-              <div className="flex items-center">
-                <Trophy className="w-8 h-8 text-yellow-500" />
-                <div className="ml-3">
-                  <p className="text-sm font-medium text-content-subtle">Consistencia</p>
-                  <p className="text-2xl font-semibold text-content">{generalStats.consistent_teams}</p>
-                </div>
-              </div>
-              {/* Tooltip */}
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none w-max max-w-[min(16rem,calc(100vw-2rem))] whitespace-normal text-center z-10">
-                Equipos que han estado en top 10 en al menos 2 temporadas
-                <div className="absolute top-full left-1/2 transform -translate-x-1/2 border-4 border-transparent border-t-slate-900"></div>
-              </div>
-            </div>
-            
-            <div className="bg-surface rounded-lg shadow p-4 group relative">
-              <div className="flex items-center">
-                <Calendar className="w-8 h-8 text-orange-500" />
-                <div className="ml-3">
-                  <p className="text-sm font-medium text-content-subtle">Actividad</p>
-                  <p className="text-2xl font-semibold text-content">{formatPoints(generalStats.avg_activity, 1)}</p>
-                </div>
-              </div>
-              {/* Tooltip */}
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none w-max max-w-[min(16rem,calc(100vw-2rem))] whitespace-normal text-center z-10">
-                Promedio de temporadas activas por equipo
-                <div className="absolute top-full left-1/2 transform -translate-x-1/2 border-4 border-transparent border-t-slate-900"></div>
-              </div>
-            </div>
-          </div>
+          <RankingMetaStats
+            items={[
+              {
+                label: 'Equipos',
+                value: generalStats.total_teams,
+                hint: 'Número total de equipos registrados en este ranking',
+              },
+              {
+                label: 'Consistentes',
+                value: generalStats.consistent_teams,
+                hint: 'Equipos que han estado en el top 10 en al menos 2 temporadas',
+              },
+              {
+                label: 'Actividad media',
+                value: `${formatPoints(generalStats.avg_activity, 1)} temp.`,
+                hint: 'Promedio de temporadas activas por equipo',
+              },
+            ]}
+          />
         )}
 
-        <div className="bg-surface rounded-lg shadow-sm border border-line overflow-hidden">
-          {/* Header con controles estilo UEFA */}
-          <div className="px-6 py-4 border-b border-line bg-surface-muted">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center space-x-3">
-                <LineChart className="w-6 h-6 text-link" />
-                <h2 className="text-xl font-semibold text-content">
-                  Ranking {combinedTypeLabels[selectedCombinedType]} - Temporada {currentReferenceSeason}
-                </h2>
-              </div>
-              <div className="flex items-center space-x-4 text-sm text-content-muted">
-                <span>
-                  {rankingTypeToUse === 'clubs' 
-                    ? `${rankingDataWithRecalculatedPoints?.length || 0} clubes` 
-                    : `${rankingDataWithRecalculatedPoints?.length || 0} equipos`
-                  }
-                </span>
-                {rankingTypeToUse === 'historical' && (
-                  <span className="text-xs text-content-subtle">• Suma total histórica</span>
-                )}
-                {rankingTypeToUse === 'clubs' && (
-                  <span className="text-xs text-content-subtle">• Incluye filiales</span>
-                )}
-              </div>
-            </div>
-          
-            {/* Controles de tabla estilo UEFA */}
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              <ViewModeToggle value={rankingViewMode} onChange={setRankingViewMode} />
-              <div className="flex items-center space-x-2">
-                <label htmlFor="temporada-general" className="text-sm font-medium text-content-muted">Temporada:</label>
-                <select
-                  id="temporada-general"
-                  value={selectedSeasonForGeneralView || defaultGeneralSeason || referenceSeason || ''}
-                  onChange={(e) => setTemporadaSeleccionada(e.target.value)}
-                  className="text-sm border border-line-strong rounded px-3 py-1 bg-surface"
-                >
-                  {generalSeasonOptions.map((season) => {
-                    const year1 = season.split('-')[0]
-                    const year2 = season.split('-')[1]
-                    return (
-                      <option key={season} value={season}>{year1}/{year2}</option>
-                    )
-                  })}
-                </select>
-              </div>
-            </div>
-          </div>
+        <div className="overflow-hidden rounded-card border border-line/70 bg-surface shadow-raised">
+          {renderStandingsHeader({
+            season: currentReferenceSeason,
+            count: rankingDataWithRecalculatedPoints?.length || 0,
+            rankingType: rankingTypeToUse,
+          })}
 
-        {/* Tabla estilo UEFA - wrapper con animación expandir/colapsar */}
+          {/* Tabla estilo UEFA - wrapper con animación expandir/colapsar */}
           <CollapsibleRows
             expanded={showAllResults}
             collapsing={isCollapsing}
             onCollapseEnd={() => setIsCollapsing(false)}
           >
             <RankingTable
-              teams={rankingDataWithRecalculatedPoints?.slice(0, (showAllResults || isCollapsing) ? undefined : 10) || []}
+              teams={rankingDataWithRecalculatedPoints?.slice(0, showAllResults || isCollapsing ? undefined : 10) || []}
               seasons={seasons}
               coefficients={RANKING_COEFFICIENTS}
               getSeasonPoints={getSeasonPoints}
@@ -3434,24 +3439,7 @@ const RankingPageNew: React.FC = () => {
             />
           </CollapsibleRows>
 
-        {/* Footer estilo UEFA */}
-          <div className="px-6 py-4 border-t border-line bg-surface-muted">
-            <div className="flex items-center justify-between">
-              <button
-                onClick={() => {
-                  if (showAllResults) {
-                    setIsCollapsing(true)
-                    setShowAllResults(false)
-                  } else {
-                    setShowAllResults(true)
-                  }
-                }}
-                className="text-sm text-link hover:text-brand-strong font-medium transition-colors"
-              >
-                {showAllResults ? 'Ver solo top 10' : 'Ver ranking completo'} ✓
-              </button>
-            </div>
-          </div>
+          {renderStandingsFooter(rankingDataWithRecalculatedPoints?.length || 0, rankingTypeToUse === 'clubs')}
         </div>
       </div>
     )
@@ -3464,8 +3452,8 @@ const RankingPageNew: React.FC = () => {
     }
 
     // Determinar qué tipo de ranking mostrar según detailedViewMode
-    const rankingTypeToUse = detailedViewMode === 'historical' ? 'historical' : 
-                             detailedViewMode === 'clubs' ? 'clubs' : 'current'
+    const rankingTypeToUse =
+      detailedViewMode === 'historical' ? 'historical' : detailedViewMode === 'clubs' ? 'clubs' : 'current'
     const rankingDataWithChanges = getRankingByType(generalRankingData || [], rankingTypeToUse)
     const analysisData = getAnalysisDataForGeneral(rankingDataWithChanges)
     const positionData = getPositionAnalysisDataForGeneral(rankingDataWithChanges)
@@ -3476,21 +3464,19 @@ const RankingPageNew: React.FC = () => {
           <h3 className="text-lg font-semibold text-content mb-4 flex items-center">
             <LineChart className="w-5 h-5 mr-2" />
             Análisis de Equipos - Ranking General
-            </h3>
+          </h3>
           <p className="text-content-muted mb-6">
             Selecciona equipos para comparar su evolución de puntos y posiciones a lo largo del tiempo.
           </p>
-          
+
           {/* Selector de equipos múltiple */}
           <div className="mb-6">
             <div className="flex items-center justify-between mb-2">
-              <p className="block text-sm font-medium text-content-muted">
-                Seleccionar equipos para análisis:
-              </p>
+              <p className="block text-sm font-medium text-content-muted">Seleccionar equipos para análisis:</p>
               <span className="text-sm text-content-subtle">
                 {selectedTeamsForAnalysis.length} equipos seleccionados
               </span>
-          </div>
+            </div>
 
             {/* Barra de búsqueda */}
             <div className="mb-3">
@@ -3501,8 +3487,8 @@ const RankingPageNew: React.FC = () => {
                 value={teamSearchTerm}
                 onChange={(e) => setTeamSearchTerm(e.target.value)}
                 className="input-field text-sm"
-          />
-        </div>
+              />
+            </div>
 
             {/* Filtros de equipos */}
             <div className="mb-3 flex items-center space-x-4">
@@ -3519,45 +3505,54 @@ const RankingPageNew: React.FC = () => {
               <span className="text-sm text-content-subtle">
                 {rankingDataWithChanges?.length || 0} equipos disponibles
               </span>
-          </div>
+            </div>
 
             {/* Lista de equipos */}
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 max-h-60 overflow-y-auto border border-line rounded-lg p-3">
               {rankingDataWithChanges
-                ?.filter(team => 
-                  team.team_name.toLowerCase().includes(teamSearchTerm.toLowerCase()) ||
-                  team.region_name?.toLowerCase().includes(teamSearchTerm.toLowerCase())
+                ?.filter(
+                  (team) =>
+                    team.team_name.toLowerCase().includes(teamSearchTerm.toLowerCase()) ||
+                    team.region_name?.toLowerCase().includes(teamSearchTerm.toLowerCase())
                 )
                 ?.slice(0, showAllTeams ? undefined : 20)
                 ?.map((team) => (
-                <label key={team.team_id} className="flex items-center space-x-2 text-sm hover:bg-surface-muted p-1 rounded">
-                  <input
-                    type="checkbox"
-                    checked={selectedTeamsForAnalysis.includes(team.team_id)}
-                    onChange={(e) => handleTeamSelection(team.team_id, e.target.checked)}
-                    className="rounded border-line-strong text-link focus:ring-primary-500"
-                  />
-                  <TeamLogo name={team.team_name} logo={team.logo} size="sm" />
-                  <span className="truncate">{team.team_name}</span>
-                </label>
-              ))}
+                  <label
+                    key={team.team_id}
+                    className="flex items-center space-x-2 text-sm hover:bg-surface-muted p-1 rounded"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedTeamsForAnalysis.includes(team.team_id)}
+                      onChange={(e) => handleTeamSelection(team.team_id, e.target.checked)}
+                      className="rounded border-line-strong text-link focus:ring-primary-500"
+                    />
+                    <TeamLogo name={team.team_name} logo={team.logo} size="sm" />
+                    <span className="truncate">{team.team_name}</span>
+                  </label>
+                ))}
             </div>
-            
+
             {/* Mensaje si no hay resultados */}
-            {rankingDataWithChanges?.filter(team => 
-              team.team_name.toLowerCase().includes(teamSearchTerm.toLowerCase()) ||
-              team.region_name?.toLowerCase().includes(teamSearchTerm.toLowerCase())
-            )?.length === 0 && teamSearchTerm && (
-              <div className="text-center py-4 text-content-subtle">
-                No se encontraron equipos que coincidan con "{teamSearchTerm}"
-              </div>
-            )}
+            {rankingDataWithChanges?.filter(
+              (team) =>
+                team.team_name.toLowerCase().includes(teamSearchTerm.toLowerCase()) ||
+                team.region_name?.toLowerCase().includes(teamSearchTerm.toLowerCase())
+            )?.length === 0 &&
+              teamSearchTerm && (
+                <div className="text-center py-4 text-content-subtle">
+                  No se encontraron equipos que coincidan con "{teamSearchTerm}"
+                </div>
+              )}
             {selectedTeamsForAnalysis.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {selectedTeamsForAnalysis.map(teamId => {
-                  const team = rankingDataWithChanges?.find(t => t.team_id === teamId)
+                {selectedTeamsForAnalysis.map((teamId) => {
+                  const team = rankingDataWithChanges?.find((t) => t.team_id === teamId)
                   return team ? (
-                    <span key={teamId} className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-brand-subtle text-brand-strong">
+                    <span
+                      key={teamId}
+                      className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-brand-subtle text-brand-strong"
+                    >
                       <TeamLogo name={team.team_name} logo={team.logo} size="sm" />
                       <RankingTeamLink team={team} className="ml-1 hover:text-link transition-colors">
                         {team.team_name}
@@ -3615,10 +3610,12 @@ const RankingPageNew: React.FC = () => {
               {/* Gráfica */}
               <div className="bg-surface-muted rounded-lg p-4">
                 <h4 className="text-md font-medium text-content mb-4">
-                  {analysisView === 'points' ? 'Evolución de Puntos por Temporada' : 'Evolución de Posiciones por Temporada'}
+                  {analysisView === 'points'
+                    ? 'Evolución de Puntos por Temporada'
+                    : 'Evolución de Posiciones por Temporada'}
                 </h4>
-                <SimpleChart 
-                  data={analysisView === 'points' ? analysisData : positionData} 
+                <SimpleChart
+                  data={analysisView === 'points' ? analysisData : positionData}
                   type={analysisView}
                   hoveredPoint={hoveredPoint}
                   setHoveredPoint={setHoveredPoint}
@@ -3633,11 +3630,17 @@ const RankingPageNew: React.FC = () => {
                     const colors = chart.series
                     return (
                       <div key={team.team_id} className="flex items-center space-x-2">
-                        <div 
-                          className="w-4 h-4 rounded-full" 
-                          style={{ backgroundColor: colors[index % colors.length] }}
+                        <div
+                          className="w-4 h-4 rounded-full"
+                          style={{
+                            backgroundColor: colors[index % colors.length],
+                          }}
                         />
-                        <TeamLogo name={team.team_name} logo={rankingDataWithChanges?.find(t => t.team_id === team.team_id)?.logo} size="sm" />
+                        <TeamLogo
+                          name={team.team_name}
+                          logo={rankingDataWithChanges?.find((t) => t.team_id === team.team_id)?.logo}
+                          size="sm"
+                        />
                         <RankingTeamLink team={team} className="text-sm text-content hover:text-link transition-colors">
                           {team.team_name}
                         </RankingTeamLink>
@@ -3652,17 +3655,24 @@ const RankingPageNew: React.FC = () => {
               <div className="bg-surface border border-line rounded-lg p-4">
                 <h5 className="text-sm font-medium text-content mb-3">Resumen estadístico:</h5>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {analysisData.map(team => {
+                  {analysisData.map((team) => {
                     const totalPoints = team.data.reduce((sum, d) => sum + d.points, 0)
                     const avgPoints = totalPoints / team.data.length
-                    const maxPoints = Math.max(...team.data.map(d => d.points))
-                    const minPoints = Math.min(...team.data.map(d => d.points))
-                    
+                    const maxPoints = Math.max(...team.data.map((d) => d.points))
+                    const minPoints = Math.min(...team.data.map((d) => d.points))
+
                     return (
                       <div key={team.team_id} className="bg-surface-muted rounded-lg p-3">
                         <div className="flex items-center mb-2">
-                          <TeamLogo name={team.team_name} logo={rankingDataWithChanges?.find(t => t.team_id === team.team_id)?.logo} size="sm" />
-                          <RankingTeamLink team={team} className="ml-2 font-medium text-content hover:text-link transition-colors">
+                          <TeamLogo
+                            name={team.team_name}
+                            logo={rankingDataWithChanges?.find((t) => t.team_id === team.team_id)?.logo}
+                            size="sm"
+                          />
+                          <RankingTeamLink
+                            team={team}
+                            className="ml-2 font-medium text-content hover:text-link transition-colors"
+                          >
                             {team.team_name}
                           </RankingTeamLink>
                         </div>
@@ -3691,8 +3701,8 @@ const RankingPageNew: React.FC = () => {
     }
 
     // Determinar qué tipo de ranking mostrar según detailedViewMode
-    const rankingTypeToUse = detailedViewMode === 'historical' ? 'historical' : 
-                             detailedViewMode === 'clubs' ? 'clubs' : 'current'
+    const rankingTypeToUse =
+      detailedViewMode === 'historical' ? 'historical' : detailedViewMode === 'clubs' ? 'clubs' : 'current'
     const rankingDataWithChanges = getRankingByType(generalRankingData || [], rankingTypeToUse)
 
     return (
@@ -3701,11 +3711,11 @@ const RankingPageNew: React.FC = () => {
           <h3 className="text-lg font-semibold text-content mb-4 flex items-center">
             <MapPin className="w-5 h-5 mr-2" />
             Estadísticas Avanzadas - Ranking General
-            </h3>
+          </h3>
           <p className="text-content-muted mb-6">
             Análisis detallado de la distribución geográfica y competitividad del ranking general.
           </p>
-          
+
           {/* Estadísticas por región */}
           <div className="mb-6">
             <h4 className="text-md font-medium text-content mb-3">Distribución por Región</h4>
@@ -3734,10 +3744,9 @@ const RankingPageNew: React.FC = () => {
               <div className="bg-surface-muted rounded-lg p-4">
                 <div className="text-sm text-content-muted">Diferencia 1º-2º</div>
                 <div className="text-xl font-semibold text-content">
-                  {rankingDataWithChanges && rankingDataWithChanges.length > 1 
+                  {rankingDataWithChanges && rankingDataWithChanges.length > 1
                     ? formatPoints(rankingDataWithChanges[0].total_points - rankingDataWithChanges[1].total_points, 1)
-                    : formatPoints(0, 1)
-                  }
+                    : formatPoints(0, 1)}
                 </div>
               </div>
               <div className="bg-surface-muted rounded-lg p-4">
@@ -3750,10 +3759,13 @@ const RankingPageNew: React.FC = () => {
                 <div className="text-sm text-content-muted">Densidad Competitiva</div>
                 <div className="text-xl font-semibold text-content">
                   {rankingDataWithChanges && rankingDataWithChanges.length > 0
-                    ? formatPercent((rankingDataWithChanges.slice(0, 10).reduce((sum, team) => sum + (team.total_points || 0), 0) / 10) /
-                        (rankingDataWithChanges[0].total_points || 1) * 100) + '%'
-                    : formatPercent(0) + '%'
-                  }
+                    ? formatPercent(
+                        (rankingDataWithChanges.slice(0, 10).reduce((sum, team) => sum + (team.total_points || 0), 0) /
+                          10 /
+                          (rankingDataWithChanges[0].total_points || 1)) *
+                          100
+                      ) + '%'
+                    : formatPercent(0) + '%'}
                 </div>
               </div>
             </div>
@@ -3763,8 +3775,6 @@ const RankingPageNew: React.FC = () => {
     )
   }
 
-
-
   // Renderizar vista detallada de ranking
   const renderDetailedView = () => {
     if (isLoading || isLoadingSeasons || !seasonToUse) {
@@ -3773,61 +3783,47 @@ const RankingPageNew: React.FC = () => {
 
     if (error) {
       return (
-        <div className="bg-surface rounded-lg shadow-sm border border-line p-8">
-          <div className="text-center text-red-500">
-            <p>Error al cargar el ranking</p>
-          </div>
+        <div className="rounded-card border border-line/70 bg-surface shadow-raised">
+          <ErrorState title="No hemos podido cargar el ranking" onRetry={() => refetchRanking()} />
         </div>
       )
     }
 
-    const currentTab = tabs.find(tab => tab.id === activeTab)
-    
     // Determinar qué tipo de ranking mostrar según detailedViewMode
-    const rankingTypeToUse = detailedViewMode === 'historical' ? 'historical' : 
-                             detailedViewMode === 'clubs' ? 'clubs' : 'current'
+    const rankingTypeToUse =
+      detailedViewMode === 'historical' ? 'historical' : detailedViewMode === 'clubs' ? 'clubs' : 'current'
 
     // Si está en modo análisis o avanzadas, mostrar esas vistas
     if (detailedViewMode === 'analysis') {
-      return (
-        <div className="space-y-6">
-          {renderAnalysisTab()}
-        </div>
-      )
+      return <div className="space-y-6">{renderAnalysisTab()}</div>
     }
-    
+
     if (detailedViewMode === 'advanced') {
-      return (
-        <div className="space-y-6">
-          {renderAdvancedTab()}
-        </div>
-      )
+      return <div className="space-y-6">{renderAdvancedTab()}</div>
     }
-    
+
     // Obtener datos según el tipo de ranking seleccionado
     const baseRankingData = getRankingByType(rankingData || [], rankingTypeToUse)
-    
+
     // Obtener todas las temporadas disponibles
     const allSeasons = getAllAvailableSeasons(rankingData || [])
-    
+
     // Usar la temporada seleccionada o la más reciente por defecto
     const currentReferenceSeason = selectedSeasonForDetailedView || referenceSeason || allSeasons[0]
-    
+
     // Usar datos con position_change calculado si están disponibles, sino usar baseRankingData
-    const finalRankingData = (rankingTypeToUse !== 'current' && categoryRankingWithChanges) 
-      ? categoryRankingWithChanges 
-      : baseRankingData
-    
+    const finalRankingData =
+      rankingTypeToUse !== 'current' && categoryRankingWithChanges ? categoryRankingWithChanges : baseRankingData
+
     // Obtener temporadas para mostrar en columnas
     // Si es ranking histórico, mostrar TODAS las temporadas disponibles
     // Si no, mostrar solo las últimas 4 (la seleccionada y las 3 anteriores)
-    const seasons = rankingTypeToUse === 'historical' 
-      ? allSeasons 
-      : getLastFourSeasons(rankingData || [], currentReferenceSeason)
-    
+    const seasons =
+      rankingTypeToUse === 'historical' ? allSeasons : getLastFourSeasons(rankingData || [], currentReferenceSeason)
+
     // Coeficientes para cada temporada (1.0, 0.8, 0.5, 0.2)
     const coefficients = [1.0, 0.8, 0.5, 0.2]
-    
+
     // Función para obtener puntos de una temporada específica
     const getSeasonPoints = (team: any, season: string) => {
       if (rankingTypeToUse === 'clubs') {
@@ -3838,34 +3834,34 @@ const RankingPageNew: React.FC = () => {
         return team.season_breakdown?.[season]?.base_points || 0
       }
     }
-    
+
     // Función para calcular puntos totales basados en las temporadas seleccionadas
     const calculateTotalPoints = (team: any) => {
       if (rankingTypeToUse === 'historical') {
         // Para ranking histórico, sumar todos los puntos sin coeficientes
         return Object.values(team.season_breakdown || {}).reduce((sum: number, seasonData: any) => {
-          const points = typeof seasonData === 'number' ? seasonData : (seasonData?.base_points || 0)
+          const points = typeof seasonData === 'number' ? seasonData : seasonData?.base_points || 0
           return sum + points
         }, 0)
       }
-      
+
       // Para ranking actual o de clubes, usar las temporadas seleccionadas con coeficientes
       return seasons.reduce((total, season, index) => {
         const points = getSeasonPoints(team, season)
         const coefficient = coefficients[index] || 0
-        return total + (points * coefficient)
+        return total + points * coefficient
       }, 0)
     }
-    
-    // Recalcular puntos totales para cada equipo basado en las temporadas seleccionadas
-    const rankingDataWithRecalculatedPoints = finalRankingData?.map(team => ({
-      ...team,
-      total_points: calculateTotalPoints(team)
-    })).sort((a, b) => (b.total_points || 0) - (a.total_points || 0))
 
-    const rankedTeamsWithPoints = rankingDataWithRecalculatedPoints.filter(
-      team => (team.total_points || 0) > 0
-    )
+    // Recalcular puntos totales para cada equipo basado en las temporadas seleccionadas
+    const rankingDataWithRecalculatedPoints = finalRankingData
+      ?.map((team) => ({
+        ...team,
+        total_points: calculateTotalPoints(team),
+      }))
+      .sort((a, b) => (b.total_points || 0) - (a.total_points || 0))
+
+    const rankedTeamsWithPoints = rankingDataWithRecalculatedPoints.filter((team) => (team.total_points || 0) > 0)
 
     const outOfRankingTeamsForView =
       rankingTypeToUse === 'current' && detailedViewMode === 'ranking' && currentReferenceSeason
@@ -3885,17 +3881,20 @@ const RankingPageNew: React.FC = () => {
           icon={Trophy}
           title="No hay equipos en esta categoría"
           description="Aún no hay equipos con puntos registrados en esta categoría."
-          actionLink={{ label: 'Ver campeonatos recientes', href: '/campeonatos' }}
+          actionLink={{
+            label: 'Ver campeonatos recientes',
+            href: '/campeonatos',
+          }}
         />
       )
     }
-    
+
     return (
       <div className="space-y-6">
         {/* Estadísticas destacadas de la categoría */}
         {categoryHighlightsForView && (
           <div
-            className={`grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 pt-4 items-stretch transition-opacity duration-150 ${categoryHighlightsAreStale ? 'opacity-60' : ''}`}
+            className={`-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 xl:grid-cols-6 items-stretch transition-opacity duration-150 ${categoryHighlightsAreStale ? 'opacity-60' : ''}`}
           >
             <StatsBlock
               title="Líder Actual"
@@ -3933,7 +3932,11 @@ const RankingPageNew: React.FC = () => {
             <StatsBlock
               title="Mejor Filial"
               value={categoryHighlightsForView.categoryBestFilial?.team_name || 'Sin filiales'}
-              subtitle={categoryHighlightsForView.categoryBestFilial ? `${formatPoints(categoryHighlightsForView.categoryBestFilial.category_points ?? 0, 1)} pts` : 'No hay filiales'}
+              subtitle={
+                categoryHighlightsForView.categoryBestFilial
+                  ? `${formatPoints(categoryHighlightsForView.categoryBestFilial.category_points ?? 0, 1)} pts`
+                  : 'No hay filiales'
+              }
               icon={UsersRound}
               color="purple"
               logo={categoryHighlightsForView.categoryBestFilial?.logo}
@@ -3955,9 +3958,12 @@ const RankingPageNew: React.FC = () => {
             <StatsBlock
               title="Equipos Nuevos"
               value={categoryHighlightsForView.categoryNewTeams || 0}
-              subtitle={categoryHighlightsForView.categoryNewTeamsNames && categoryHighlightsForView.categoryNewTeamsNames.length > 0
-                ? categoryHighlightsForView.categoryNewTeamsNames.join(', ')
-                : 'En esta temporada'}
+              subtitle={
+                categoryHighlightsForView.categoryNewTeamsNames &&
+                categoryHighlightsForView.categoryNewTeamsNames.length > 0
+                  ? categoryHighlightsForView.categoryNewTeamsNames.join(', ')
+                  : 'En esta temporada'
+              }
               icon={UsersRound}
               color="red"
               tooltip="Equipos nuevos desde que se registran datos en el ranking (solo tienen puntos en la temporada actual de esta categoría)."
@@ -3965,166 +3971,60 @@ const RankingPageNew: React.FC = () => {
           </div>
         )}
 
-        {/* Estadísticas destacadas con tooltips */}
         {stats && (
-          <div className="hidden md:grid md:grid-cols-4 gap-4 pt-4">
-            <div className="bg-surface rounded-lg shadow p-4 group relative">
-              <div className="flex items-center">
-                <UsersRound className="w-8 h-8 text-primary-500" />
-                <div className="ml-3">
-                  <p className="text-sm font-medium text-content-subtle">Total Equipos</p>
-                  <p className="text-2xl font-semibold text-content">{stats.total_teams}</p>
-                </div>
-              </div>
-              {/* Tooltip */}
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none w-max max-w-[min(16rem,calc(100vw-2rem))] whitespace-normal text-center z-10">
-                Número total de equipos registrados en este ranking
-                <div className="absolute top-full left-1/2 transform -translate-x-1/2 border-4 border-transparent border-t-slate-900"></div>
-              </div>
-            </div>
-            
-            <div className="bg-surface rounded-lg shadow p-4 group relative">
-              <div className="flex items-center">
-                <TrendingUp className="w-8 h-8 text-green-500" />
-                <div className="ml-3">
-                  <p className="text-sm font-medium text-content-subtle">Equipos Nuevos</p>
-                  <p className="text-2xl font-semibold text-content">{stats.new_teams}</p>
-                </div>
-              </div>
-              {/* Tooltip */}
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none w-max max-w-[min(16rem,calc(100vw-2rem))] whitespace-normal text-center z-10">
-                Equipos nuevos desde que se registran datos en el ranking{referenceSeason ? ` (solo tienen puntos en ${referenceSeason})` : ''}
-                <div className="absolute top-full left-1/2 transform -translate-x-1/2 border-4 border-transparent border-t-slate-900"></div>
-              </div>
-            </div>
-            
-            <div className="bg-surface rounded-lg shadow p-4 group relative">
-              <div className="flex items-center">
-                <Trophy className="w-8 h-8 text-yellow-500" />
-                <div className="ml-3">
-                  <p className="text-sm font-medium text-content-subtle">Consistencia</p>
-                  <p className="text-2xl font-semibold text-content">{stats.consistent_teams}</p>
-                </div>
-              </div>
-              {/* Tooltip */}
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none w-max max-w-[min(16rem,calc(100vw-2rem))] whitespace-normal text-center z-10">
-                Equipos que han estado en top 10 en al menos 2 temporadas
-                <div className="absolute top-full left-1/2 transform -translate-x-1/2 border-4 border-transparent border-t-slate-900"></div>
-              </div>
-            </div>
-            
-            <div className="bg-surface rounded-lg shadow p-4 group relative">
-              <div className="flex items-center">
-                <Calendar className="w-8 h-8 text-orange-500" />
-                <div className="ml-3">
-                  <p className="text-sm font-medium text-content-subtle">Actividad</p>
-                  <p className="text-2xl font-semibold text-content">{formatPoints(stats.avg_activity, 1)}</p>
-                </div>
-              </div>
-              {/* Tooltip */}
-              <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 bg-slate-900 text-white text-xs rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none w-max max-w-[min(16rem,calc(100vw-2rem))] whitespace-normal text-center z-10">
-                Promedio de temporadas activas por equipo
-                <div className="absolute top-full left-1/2 transform -translate-x-1/2 border-4 border-transparent border-t-slate-900"></div>
-              </div>
-            </div>
-          </div>
+          <RankingMetaStats
+            items={[
+              {
+                label: 'Equipos',
+                value: stats.total_teams,
+                hint: 'Número total de equipos registrados en este ranking',
+              },
+              {
+                label: 'Consistentes',
+                value: stats.consistent_teams,
+                hint: 'Equipos que han estado en el top 10 en al menos 2 temporadas',
+              },
+              {
+                label: 'Actividad media',
+                value: `${formatPoints(stats.avg_activity, 1)} temp.`,
+                hint: 'Promedio de temporadas activas por equipo',
+              },
+            ]}
+          />
         )}
 
-        <div className="bg-surface rounded-lg shadow-sm border border-line overflow-hidden">
-          {/* Header con controles estilo UEFA */}
-          <div className="px-6 py-4 border-b border-line bg-surface-muted">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center space-x-3">
-                <currentTab.icon className="w-6 h-6 text-link" />
-                <h2 className="text-xl font-semibold text-content">
-                {currentTab?.label} - Temporada {currentReferenceSeason || referenceSeason}
-                </h2>
-              </div>
-              <div className="flex items-center space-x-4 text-sm text-content-muted">
-                <span>
-                  {rankingTypeToUse === 'clubs' 
-                    ? `${finalRankingData?.length || 0} clubes` 
-                    : `${rankedTeamsWithPoints.length} equipos`
-                  }
-                </span>
-                {rankingTypeToUse === 'historical' && (
-                  <span className="text-xs text-content-subtle">• Suma total histórica</span>
-                )}
-                {rankingTypeToUse === 'clubs' && (
-                  <span className="text-xs text-content-subtle">• Incluye filiales</span>
-                )}
-              </div>
-            </div>
-          
-            {/* Controles de tabla estilo UEFA */}
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              <ViewModeToggle value={rankingViewMode} onChange={setRankingViewMode} />
-                <div className="flex items-center space-x-2">
-                <label htmlFor="temporada-categoria" className="text-sm font-medium text-content-muted">Temporada:</label>
-                  <select 
-                id="temporada-categoria"
-                value={selectedSeasonForDetailedView || referenceSeason || ''}
-                onChange={(e) => setTemporadaSeleccionada(e.target.value)}
-                    className="text-sm border border-line-strong rounded px-3 py-1 bg-surface"
-                  >
-                {allSeasons.map((season) => {
-                  const year1 = season.split('-')[0]
-                  const year2 = season.split('-')[1]
-                  return (
-                    <option key={season} value={season}>{year1}/{year2}</option>
-                  )
-                })}
-                </select>
-              </div>
-            </div>
-          </div>
+        <div className="overflow-hidden rounded-card border border-line/70 bg-surface shadow-raised">
+          {renderStandingsHeader({
+            season: currentReferenceSeason || referenceSeason,
+            count: rankingTypeToUse === 'clubs' ? finalRankingData?.length || 0 : rankedTeamsWithPoints.length,
+            rankingType: rankingTypeToUse,
+          })}
 
-        {/* Tabla estilo UEFA - wrapper con animación expandir/colapsar */}
-        <CollapsibleRows
-          expanded={showAllResults}
-          collapsing={isCollapsing}
-          onCollapseEnd={() => setIsCollapsing(false)}
-        >
-          <RankingTable
-            teams={rankedTeamsWithPoints.slice(0, (showAllResults || isCollapsing) ? undefined : 10)}
-            seasons={seasons}
-            coefficients={coefficients}
-            getSeasonPoints={getSeasonPoints}
-            getRankIcon={getRankIcon}
-            getChangeIcon={getChangeIcon}
-            getChangeText={getChangeText}
-            rankingType={rankingTypeToUse}
-            viewMode={rankingViewMode}
-            modalities={[activeTab]}
-          />
-        </CollapsibleRows>
+          {/* Tabla estilo UEFA - wrapper con animación expandir/colapsar */}
+          <CollapsibleRows
+            expanded={showAllResults}
+            collapsing={isCollapsing}
+            onCollapseEnd={() => setIsCollapsing(false)}
+          >
+            <RankingTable
+              teams={rankedTeamsWithPoints.slice(0, showAllResults || isCollapsing ? undefined : 10)}
+              seasons={seasons}
+              coefficients={coefficients}
+              getSeasonPoints={getSeasonPoints}
+              getRankIcon={getRankIcon}
+              getChangeIcon={getChangeIcon}
+              getChangeText={getChangeText}
+              rankingType={rankingTypeToUse}
+              viewMode={rankingViewMode}
+              modalities={[activeTab]}
+            />
+          </CollapsibleRows>
 
-        {/* Footer estilo UEFA */}
-        <div className="px-6 py-4 border-t border-line bg-surface-muted">
-          <div className="flex items-center justify-between">
-            <button
-              onClick={() => {
-                if (showAllResults) {
-                  setIsCollapsing(true)
-                  setShowAllResults(false)
-                } else {
-                  setShowAllResults(true)
-                }
-              }}
-              className="text-sm text-link hover:text-brand-strong font-medium transition-colors"
-            >
-              {showAllResults ? 'Ver solo top 10' : 'Ver ranking completo'}
-            </button>
-            <div className="text-xs text-content-subtle">
-              Última actualización: {new Date().toLocaleDateString('es-ES')} {new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
-            </div>
-          </div>
-        </div>
+          {renderStandingsFooter(rankedTeamsWithPoints.length, rankingTypeToUse === 'clubs')}
         </div>
       </div>
     )
   }
-
 
   // Renderizar pestaña de Análisis de Equipos
   const renderAnalysisTab = () => {
@@ -4142,8 +4042,8 @@ const RankingPageNew: React.FC = () => {
       )
     }
 
-    const analysisData = getAnalysisData();
-    const positionData = getPositionAnalysisData();
+    const analysisData = getAnalysisData()
+    const positionData = getPositionAnalysisData()
 
     return (
       <div>
@@ -4155,18 +4055,16 @@ const RankingPageNew: React.FC = () => {
           <p className="text-content-muted mb-6">
             Selecciona equipos para comparar su evolución de puntos y posiciones a lo largo del tiempo.
           </p>
-          
+
           {/* Selector de equipos múltiple */}
           <div className="mb-6">
             <div className="flex items-center justify-between mb-2">
-              <p className="block text-sm font-medium text-content-muted">
-                Seleccionar equipos para análisis:
-              </p>
+              <p className="block text-sm font-medium text-content-muted">Seleccionar equipos para análisis:</p>
               <span className="text-sm text-content-subtle">
                 {selectedTeamsForAnalysis.length} equipos seleccionados
               </span>
             </div>
-            
+
             {/* Barra de búsqueda */}
             <div className="mb-3">
               <input
@@ -4178,7 +4076,7 @@ const RankingPageNew: React.FC = () => {
                 className="input-field text-sm"
               />
             </div>
-            
+
             {/* Filtros de equipos */}
             <div className="mb-3 flex items-center space-x-4">
               <button
@@ -4191,48 +4089,55 @@ const RankingPageNew: React.FC = () => {
               >
                 {showAllTeams ? 'Mostrar solo top 20' : 'Mostrar todos los equipos'}
               </button>
-              <span className="text-sm text-content-subtle">
-                {rankingData?.length || 0} equipos disponibles
-              </span>
+              <span className="text-sm text-content-subtle">{rankingData?.length || 0} equipos disponibles</span>
             </div>
-            
+
             {/* Lista de equipos */}
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 max-h-60 overflow-y-auto border border-line rounded-lg p-3">
               {rankingData
-                ?.filter(team => 
-                  team.team_name.toLowerCase().includes(teamSearchTerm.toLowerCase()) ||
-                  team.region_name?.toLowerCase().includes(teamSearchTerm.toLowerCase())
+                ?.filter(
+                  (team) =>
+                    team.team_name.toLowerCase().includes(teamSearchTerm.toLowerCase()) ||
+                    team.region_name?.toLowerCase().includes(teamSearchTerm.toLowerCase())
                 )
                 ?.slice(0, showAllTeams ? undefined : 20)
                 ?.map((team) => (
-                <label key={team.team_id} className="flex items-center space-x-2 text-sm hover:bg-surface-muted p-1 rounded">
-                  <input
-                    type="checkbox"
-                    checked={selectedTeamsForAnalysis.includes(team.team_id)}
-                    onChange={(e) => handleTeamSelection(team.team_id, e.target.checked)}
-                    className="rounded border-line-strong text-link focus:ring-primary-500"
-                  />
-                  <TeamLogo name={team.team_name} logo={team.logo} size="sm" />
-                  <span className="truncate">{team.team_name}</span>
-                </label>
-              ))}
+                  <label
+                    key={team.team_id}
+                    className="flex items-center space-x-2 text-sm hover:bg-surface-muted p-1 rounded"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedTeamsForAnalysis.includes(team.team_id)}
+                      onChange={(e) => handleTeamSelection(team.team_id, e.target.checked)}
+                      className="rounded border-line-strong text-link focus:ring-primary-500"
+                    />
+                    <TeamLogo name={team.team_name} logo={team.logo} size="sm" />
+                    <span className="truncate">{team.team_name}</span>
+                  </label>
+                ))}
             </div>
-            
+
             {/* Mensaje si no hay resultados */}
-            {rankingData?.filter(team => 
-              team.team_name.toLowerCase().includes(teamSearchTerm.toLowerCase()) ||
-              team.region_name?.toLowerCase().includes(teamSearchTerm.toLowerCase())
-            )?.length === 0 && teamSearchTerm && (
-              <div className="text-center py-4 text-content-subtle">
-                No se encontraron equipos que coincidan con "{teamSearchTerm}"
-              </div>
-            )}
+            {rankingData?.filter(
+              (team) =>
+                team.team_name.toLowerCase().includes(teamSearchTerm.toLowerCase()) ||
+                team.region_name?.toLowerCase().includes(teamSearchTerm.toLowerCase())
+            )?.length === 0 &&
+              teamSearchTerm && (
+                <div className="text-center py-4 text-content-subtle">
+                  No se encontraron equipos que coincidan con "{teamSearchTerm}"
+                </div>
+              )}
             {selectedTeamsForAnalysis.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
-                {selectedTeamsForAnalysis.map(teamId => {
-                  const team = rankingData?.find(t => t.team_id === teamId)
+                {selectedTeamsForAnalysis.map((teamId) => {
+                  const team = rankingData?.find((t) => t.team_id === teamId)
                   return team ? (
-                    <span key={teamId} className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-brand-subtle text-brand-strong">
+                    <span
+                      key={teamId}
+                      className="inline-flex items-center px-2 py-1 rounded-full text-xs bg-brand-subtle text-brand-strong"
+                    >
                       <TeamLogo name={team.team_name} logo={team.logo} size="sm" />
                       <RankingTeamLink team={team} className="ml-1 hover:text-link transition-colors">
                         {team.team_name}
@@ -4290,10 +4195,12 @@ const RankingPageNew: React.FC = () => {
               {/* Gráfica */}
               <div className="bg-surface-muted rounded-lg p-4">
                 <h4 className="text-md font-medium text-content mb-4">
-                  {analysisView === 'points' ? 'Evolución de Puntos por Temporada' : 'Evolución de Posiciones por Temporada'}
+                  {analysisView === 'points'
+                    ? 'Evolución de Puntos por Temporada'
+                    : 'Evolución de Posiciones por Temporada'}
                 </h4>
-                <SimpleChart 
-                  data={analysisView === 'points' ? analysisData : positionData} 
+                <SimpleChart
+                  data={analysisView === 'points' ? analysisData : positionData}
                   type={analysisView}
                   hoveredPoint={hoveredPoint}
                   setHoveredPoint={setHoveredPoint}
@@ -4308,11 +4215,17 @@ const RankingPageNew: React.FC = () => {
                     const colors = chart.series
                     return (
                       <div key={team.team_id} className="flex items-center space-x-2">
-                        <div 
-                          className="w-4 h-4 rounded-full" 
-                          style={{ backgroundColor: colors[index % colors.length] }}
+                        <div
+                          className="w-4 h-4 rounded-full"
+                          style={{
+                            backgroundColor: colors[index % colors.length],
+                          }}
                         />
-                        <TeamLogo name={team.team_name} logo={rankingData?.find(t => t.team_id === team.team_id)?.logo} size="sm" />
+                        <TeamLogo
+                          name={team.team_name}
+                          logo={rankingData?.find((t) => t.team_id === team.team_id)?.logo}
+                          size="sm"
+                        />
                         <RankingTeamLink team={team} className="text-sm text-content hover:text-link transition-colors">
                           {team.team_name}
                         </RankingTeamLink>
@@ -4327,17 +4240,24 @@ const RankingPageNew: React.FC = () => {
               <div className="bg-surface border border-line rounded-lg p-4">
                 <h5 className="text-sm font-medium text-content mb-3">Resumen estadístico:</h5>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {analysisData.map(team => {
+                  {analysisData.map((team) => {
                     const totalPoints = team.data.reduce((sum, d) => sum + d.points, 0)
                     const avgPoints = totalPoints / team.data.length
-                    const maxPoints = Math.max(...team.data.map(d => d.points))
-                    const minPoints = Math.min(...team.data.map(d => d.points))
-                    
+                    const maxPoints = Math.max(...team.data.map((d) => d.points))
+                    const minPoints = Math.min(...team.data.map((d) => d.points))
+
                     return (
                       <div key={team.team_id} className="bg-surface-muted rounded-lg p-3">
                         <div className="flex items-center mb-2">
-                          <TeamLogo name={team.team_name} logo={rankingData?.find(t => t.team_id === team.team_id)?.logo} size="sm" />
-                          <RankingTeamLink team={team} className="ml-2 font-medium text-content hover:text-link transition-colors">
+                          <TeamLogo
+                            name={team.team_name}
+                            logo={rankingData?.find((t) => t.team_id === team.team_id)?.logo}
+                            size="sm"
+                          />
+                          <RankingTeamLink
+                            team={team}
+                            className="ml-2 font-medium text-content hover:text-link transition-colors"
+                          >
                             {team.team_name}
                           </RankingTeamLink>
                         </div>
@@ -4385,7 +4305,7 @@ const RankingPageNew: React.FC = () => {
           <p className="text-content-muted mb-6">
             Análisis detallado de la distribución geográfica y competitividad del ranking.
           </p>
-          
+
           {/* Estadísticas por región */}
           <div className="mb-6">
             <h4 className="text-md font-medium text-content mb-3">Distribución por Región</h4>
@@ -4394,20 +4314,21 @@ const RankingPageNew: React.FC = () => {
                 const region = team.region_name || 'Sin región'
                 acc[region] = (acc[region] || 0) + 1
                 return acc
-              }, {}) && Object.entries(
-                rankingData?.reduce((acc: { [key: string]: number }, team) => {
-                  const region = team.region_name || 'Sin región'
-                  acc[region] = (acc[region] || 0) + 1
-                  return acc
-                }, {}) || {}
-              ).map(([region, count]) => (
-                <div key={region} className="bg-surface-muted rounded-lg p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-content">{region}</span>
-                    <span className="text-lg font-semibold text-link">{count as number}</span>
+              }, {}) &&
+                Object.entries(
+                  rankingData?.reduce((acc: { [key: string]: number }, team) => {
+                    const region = team.region_name || 'Sin región'
+                    acc[region] = (acc[region] || 0) + 1
+                    return acc
+                  }, {}) || {}
+                ).map(([region, count]) => (
+                  <div key={region} className="bg-surface-muted rounded-lg p-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-content">{region}</span>
+                      <span className="text-lg font-semibold text-link">{count as number}</span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
             </div>
           </div>
 
@@ -4418,26 +4339,26 @@ const RankingPageNew: React.FC = () => {
               <div className="bg-surface-muted rounded-lg p-4">
                 <div className="text-sm text-content-muted">Diferencia 1º-2º</div>
                 <div className="text-xl font-semibold text-content">
-                  {rankingData && rankingData.length > 1 
+                  {rankingData && rankingData.length > 1
                     ? formatPoints(rankingData[0].total_points - rankingData[1].total_points, 1)
-                    : formatPoints(0, 1)
-                  }
+                    : formatPoints(0, 1)}
                 </div>
               </div>
               <div className="bg-surface-muted rounded-lg p-4">
                 <div className="text-sm text-content-muted">Equipos en Top 10</div>
-                <div className="text-xl font-semibold text-content">
-                  {Math.min(10, rankingData?.length || 0)}
-                </div>
+                <div className="text-xl font-semibold text-content">{Math.min(10, rankingData?.length || 0)}</div>
               </div>
               <div className="bg-surface-muted rounded-lg p-4">
                 <div className="text-sm text-content-muted">Densidad Competitiva</div>
                 <div className="text-xl font-semibold text-content">
                   {rankingData && rankingData.length > 0
-                    ? formatPercent((rankingData.slice(0, 10).reduce((sum, team) => sum + team.total_points, 0) / 10) /
-                        (rankingData[0].total_points || 1) * 100) + '%'
-                    : formatPercent(0) + '%'
-                  }
+                    ? formatPercent(
+                        (rankingData.slice(0, 10).reduce((sum, team) => sum + team.total_points, 0) /
+                          10 /
+                          (rankingData[0].total_points || 1)) *
+                          100
+                      ) + '%'
+                    : formatPercent(0) + '%'}
                 </div>
               </div>
             </div>
@@ -4449,8 +4370,24 @@ const RankingPageNew: React.FC = () => {
 
   const heroTitle = resolveRankingHeroTitle(activeTab, selectedCombinedType)
 
+  // Opciones de temporada para la barra de control: la misma lógica que usaba
+  // cada vista para su selector, ahora elevada para mostrarla en un solo sitio.
+  let barSeasonOptions: string[] = []
+  let barSeasonValue = ''
+  if (activeTab === 'general') {
+    const activeGeneralData = selectedCombinedType === 'all' ? generalRankingData : combinedSubsetData || []
+    const allGeneral = getAllAvailableSeasons(activeGeneralData || [])
+    const current = selectedSeasonForGeneralView || defaultGeneralSeason || referenceSeason || allGeneral[0]
+    barSeasonOptions = current && !allGeneral.includes(current) ? [current, ...allGeneral] : allGeneral
+    barSeasonValue = selectedSeasonForGeneralView || defaultGeneralSeason || referenceSeason || ''
+  } else if (activeTab !== 'summary') {
+    barSeasonOptions = getAllAvailableSeasons(rankingData || [])
+    barSeasonValue = selectedSeasonForDetailedView || referenceSeason || barSeasonOptions[0] || ''
+  }
+  const showSeasonSelect = detailedViewMode === 'ranking' || detailedViewMode === 'clubs'
+
   return (
-    <div className="min-h-screen bg-surface-muted">
+    <div className="min-h-screen">
       <RankingPageHeader
         title={heroTitle}
         season={referenceSeason}
@@ -4468,54 +4405,25 @@ const RankingPageNew: React.FC = () => {
         }
       />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8">
+      <div className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
+        <RankingControlBar
+          isSummary={activeTab === 'summary'}
+          surface={rankingAxes?.surface ?? null}
+          category={rankingAxes?.category ?? null}
+          onSelectSlug={(slug) =>
+            navigate({
+              pathname: `/ranking/${slug}`,
+              search: rankingSearchAlCambiarPestana(location.search),
+            })
+          }
+          subView={detailedViewMode}
+          onSubViewChange={setDetailedViewMode}
+          seasonOptions={showSeasonSelect ? barSeasonOptions : []}
+          season={barSeasonValue}
+          onSeasonChange={setTemporadaSeleccionada}
+        />
 
-        <RankingTabNav tabs={tabs} activeTab={activeTab} onTabChange={handleTabClick} />
-
-        {activeTab === 'general' && renderCombinedSubSelector()}
-
-        {activeTab !== 'summary' && (
-          <div className="bg-surface border-b border-line px-2 py-1.5 mb-4 rounded-b-xl shadow-sm sm:py-2 sm:mb-6">
-            <div
-              className="flex items-center gap-1 overflow-x-auto snap-x [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-              role="tablist"
-              aria-label="Vista del ranking"
-            >
-              {[
-                { id: 'ranking', label: 'Ranking', icon: BarChart3 },
-                { id: 'historical', label: 'Ranking histórico', icon: Star },
-                { id: 'clubs', label: 'Ranking de clubes', icon: Shield },
-                { id: 'analysis', label: 'Gráficas de análisis', icon: LineChart },
-                { id: 'advanced', label: 'Estadísticas avanzadas', icon: MapPin },
-              ].map((subTab) => (
-                <button
-                  key={subTab.id}
-                  onClick={() =>
-                    setDetailedViewMode(
-                      subTab.id as 'ranking' | 'historical' | 'clubs' | 'analysis' | 'advanced'
-                    )
-                  }
-                  role="tab"
-                  aria-selected={detailedViewMode === subTab.id}
-                  className={`inline-flex shrink-0 snap-start items-center gap-1.5 px-3 py-2 min-h-[44px] touch-manipulation rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
-                    detailedViewMode === subTab.id
-                      ? 'bg-brand-subtle text-brand-strong'
-                      : 'text-content-muted hover:text-content hover:bg-surface-muted'
-                  }`}
-                >
-                  <subTab.icon className="w-4 h-4" />
-                  <span>{subTab.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div
-          role="tabpanel"
-          id={`ranking-panel-${activeTab}`}
-          aria-labelledby={`ranking-tab-${activeTab}`}
-        >
+        <div className="mt-6 sm:mt-8" aria-live="polite" aria-busy={isLoading || isLoadingGeneral}>
           {activeTab === 'summary' ? (
             <RankingSummaryView
               isLoading={isSummaryLoading}

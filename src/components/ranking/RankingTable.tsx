@@ -1,36 +1,37 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import TeamLogo from '@/components/ui/TeamLogo'
+import { PositionMark } from '@/components/ui/Badges'
 import RankingTeamLink from '@/components/ranking/RankingTeamLink'
 import PointsBreakdown from '@/components/ranking/PointsBreakdown'
 import TotalBreakdown from '@/components/ranking/TotalBreakdown'
 import RankingCardList from '@/components/ranking/RankingCardList'
+import ChangeIndicator from '@/components/ranking/ChangeIndicator'
 import type { ViewMode } from '@/hooks/useViewMode'
 import { getTeamCityLabel } from '@/utils/teamNames'
+import { formatSeason } from '@/utils/format'
+import { useStaggerChildren } from '@/lib/motion'
+import { cn } from '@/utils/cn'
 
 interface RankingTableProps {
   teams: any[]
   seasons: string[]
   coefficients: number[]
   getSeasonPoints: (team: any, season: string) => number
-  getRankIcon: (position: number) => React.ReactNode
-  getChangeIcon: (change: number) => React.ReactNode
-  getChangeText: (change: number) => string
+  /** Se mantiene por compatibilidad; la posición se dibuja con `PositionMark`. */
+  getRankIcon?: (position: number) => React.ReactNode
+  getChangeIcon?: (change: number) => React.ReactNode
+  getChangeText?: (change: number) => string
   rankingType: 'current' | 'historical' | 'clubs'
   viewMode: ViewMode
   /** Modalidades que suma cada celda, para el desglose por torneo. */
   modalities: string[]
 }
 
-const formatSeason = (season: string) => {
-  const [from, to] = season.split('-')
-  return `${from}/${to}`
-}
+const weightLabel = (w: number) => `×${String(w).replace('.', ',')}`
 
 /**
  * Tabla del ranking, compartida por la vista global y las de modalidad.
- *
- * Antes había dos copias casi idénticas, y por eso el conmutador de vista solo
- * existía en una de ellas.
+ * Posición, equipo y total mandan; las temporadas aportan el porqué.
  */
 const RankingTable: React.FC<RankingTableProps> = ({
   teams,
@@ -44,112 +45,107 @@ const RankingTable: React.FC<RankingTableProps> = ({
   viewMode,
   modalities,
 }) => {
+  const scopeRef = useRef<HTMLDivElement>(null)
+  // Las filas entran en cascada al cambiar de modalidad, temporada o vista.
+  useStaggerChildren(scopeRef, 'tbody tr, li[data-row]', [
+    teams[0]?.team_id,
+    teams.length > 10,
+    seasons.join(),
+    rankingType,
+    viewMode,
+  ])
+
   if (viewMode === 'cards') {
     return (
-      <RankingCardList
-        teams={teams}
-        seasons={seasons}
-        getSeasonPoints={getSeasonPoints}
-        getRankIcon={getRankIcon}
-        getChangeIcon={getChangeIcon}
-        getChangeText={getChangeText}
-        showCoefficients={rankingType !== 'historical'}
-        showTeamsCount={rankingType === 'clubs'}
-        modalities={modalities}
-        coefficients={coefficients}
-        weighted={rankingType !== 'historical'}
-      />
+      <div ref={scopeRef}>
+        <RankingCardList
+          teams={teams}
+          seasons={seasons}
+          getSeasonPoints={getSeasonPoints}
+          getRankIcon={getRankIcon}
+          getChangeIcon={getChangeIcon}
+          getChangeText={getChangeText}
+          showCoefficients={rankingType !== 'historical'}
+          showTeamsCount={rankingType === 'clubs'}
+          modalities={modalities}
+          coefficients={coefficients}
+          weighted={rankingType !== 'historical'}
+        />
+      </div>
     )
   }
 
+  const th = 'px-4 py-3 text-eyebrow font-semibold uppercase text-content-subtle'
+
   return (
-    <div className="data-table-wrapper">
+    <div ref={scopeRef} className="data-table-wrapper">
       <table className="ranking-table-sticky w-full">
-        <thead className="bg-surface-muted">
+        <thead className="border-b border-line/70 bg-surface">
           <tr>
-            <th className="px-4 py-3 text-left text-xs font-medium text-content-subtle uppercase tracking-wider">
-              Posición
+            <th className={cn(th, 'w-16 pl-5 text-left')}>
+              <span className="sr-only">Posición</span>#
             </th>
-            <th className="px-4 py-3 text-left text-xs font-medium text-content-subtle uppercase tracking-wider">
-              Cambio
-            </th>
-            <th className="px-4 py-3 text-left text-xs font-medium text-content-subtle uppercase tracking-wider">
-              Equipo
+            <th className={cn(th, 'text-left')}>Equipo</th>
+            <th className={cn(th, 'w-20 text-center')}>
+              <span title="Cambio de posición respecto a la temporada anterior">Cambio</span>
             </th>
             {seasons.map((season, index) => (
-              <th
-                key={season}
-                className="px-4 py-3 text-right text-xs font-medium text-content-subtle uppercase tracking-wider"
-              >
-                <div className="flex flex-col">
-                  <span>{formatSeason(season)}</span>
-                  {rankingType !== 'historical' && (
-                    <span className="text-xs text-content-subtle font-normal">
-                      {coefficients[index] ?? 0}
-                    </span>
-                  )}
-                </div>
+              <th key={season} className={cn(th, 'text-right')}>
+                <span className="num block">{formatSeason(season)}</span>
+                {rankingType !== 'historical' && (
+                  <span
+                    className="num mt-1 inline-block rounded-md bg-surface-muted px-1.5 py-px text-[0.6875rem] font-semibold normal-case tracking-normal text-content-muted"
+                    title={`Peso temporal: los puntos de esta temporada cuentan al ${Math.round((coefficients[index] ?? 0) * 100)} %`}
+                  >
+                    {weightLabel(coefficients[index] ?? 0)}
+                  </span>
+                )}
               </th>
             ))}
-            <th className="px-4 py-3 text-right text-xs font-medium text-content-subtle uppercase tracking-wider">
-              Pts
-            </th>
+            <th className={cn(th, 'pr-5 text-right')}>{rankingType === 'historical' ? 'Total' : 'Puntos'}</th>
           </tr>
         </thead>
-        <tbody className="bg-surface divide-y divide-line">
+        <tbody className="divide-y divide-line/60">
           {teams.map((team, index) => {
-            const filaPar = index % 2 === 1
+            const position = index + 1
             const cambio = team.position_change || 0
             const cityLabel = getTeamCityLabel(team)
 
             return (
               <tr
                 key={team.team_id}
-                className={`hover:bg-surface-muted ${filaPar ? 'bg-surface-muted' : 'bg-surface'}`}
+                className={cn(
+                  'group bg-surface transition-colors duration-150 hover:bg-surface-muted',
+                  position <= 3 && 'bg-gradient-to-r from-brand-subtle/40 to-transparent'
+                )}
               >
-                <td className="px-4 py-4 whitespace-nowrap text-sm font-medium text-content">
-                  <div className="flex items-center">{getRankIcon(index + 1)}</div>
+                <td className="whitespace-nowrap py-3.5 pl-5 pr-2">
+                  <PositionMark position={position} />
                 </td>
-                <td className="px-4 py-4 whitespace-nowrap">
-                  <div className="flex items-center">
-                    {getChangeIcon(cambio)}
-                    <span
-                      className={`ml-1 text-sm font-medium ${
-                        cambio > 0
-                          ? 'text-green-600 dark:text-green-300'
-                          : cambio < 0
-                            ? 'text-red-600 dark:text-red-300'
-                            : 'text-content-subtle'
-                      }`}
-                    >
-                      {getChangeText(cambio)}
-                    </span>
-                  </div>
-                </td>
-                <td className="px-4 py-4 whitespace-nowrap">
-                  <div className="flex items-center">
+                <td className="whitespace-nowrap px-4 py-3.5">
+                  <div className="flex items-center gap-3">
                     <TeamLogo name={team.team_name} logo={team.logo} size="sm" />
-                    <div className="ml-3">
+                    <div className="min-w-0">
                       <RankingTeamLink
                         team={team}
-                        className="text-sm font-medium text-content hover:text-link transition-colors"
+                        className="text-[0.9375rem] font-semibold text-content transition-colors hover:text-link"
                       >
                         {team.team_name}
                       </RankingTeamLink>
-                      {cityLabel && (
-                        <div className="text-xs text-content-subtle">{cityLabel}</div>
-                      )}
-                      {rankingType === 'clubs' && team.teams_count > 1 && (
-                        <div className="text-xs text-link">{team.teams_count} equipos</div>
-                      )}
+                      <div className="flex items-center gap-2 text-xs text-content-subtle">
+                        {cityLabel && <span>{cityLabel}</span>}
+                        {rankingType === 'clubs' && team.teams_count > 1 && (
+                          <span className="font-medium text-link">{team.teams_count} equipos</span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </td>
+                <td className="whitespace-nowrap px-4 py-3.5 text-center">
+                  <ChangeIndicator change={cambio} />
+                </td>
                 {seasons.map((season) => (
-                  <td
-                    key={season}
-                    className="px-4 py-4 whitespace-nowrap text-sm text-content text-right"
-                  >
+                  <td key={season} className="num whitespace-nowrap px-4 py-3.5 text-right text-sm text-content-muted">
                     <PointsBreakdown
                       teamIds={team.member_team_ids ?? [team.team_id]}
                       teamName={team.team_name}
@@ -161,7 +157,7 @@ const RankingTable: React.FC<RankingTableProps> = ({
                     />
                   </td>
                 ))}
-                <td className="px-4 py-4 whitespace-nowrap text-sm text-content text-right">
+                <td className="num whitespace-nowrap py-3.5 pl-4 pr-5 text-right">
                   <TotalBreakdown
                     teamName={team.team_name}
                     seasons={seasons}
@@ -169,6 +165,7 @@ const RankingTable: React.FC<RankingTableProps> = ({
                     getSeasonPoints={(season) => getSeasonPoints(team, season)}
                     total={team.total_points || 0}
                     weighted={rankingType !== 'historical'}
+                    className="font-display text-base font-bold text-content"
                   />
                 </td>
               </tr>
