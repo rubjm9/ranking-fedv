@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Calendar, MapPin, Trophy, UsersRound, Users, BarChart3, Award, Clock } from 'lucide-react'
+import { Calendar, MapPin, Trophy, UsersRound, Users, BarChart3, Clock } from 'lucide-react'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { useQuery } from '@tanstack/react-query'
 import { tournamentsService, getTeamPublicUrl, getTournamentPublicUrl } from '@/services/apiService'
@@ -14,6 +14,9 @@ import PageHeader from '@/components/layout/PageHeader'
 import PageHeroStatsBar from '@/components/layout/PageHeroStatsBar'
 import Breadcrumbs from '@/components/ui/Breadcrumbs'
 import EmptyState from '@/components/ui/EmptyState'
+import ErrorState from '@/components/ui/ErrorState'
+import { PositionMark } from '@/components/ui/Badges'
+import { cn } from '@/utils/cn'
 import DataTable from '@/components/ui/DataTable'
 import DetailHeaderSkeleton from '@/components/ui/DetailHeaderSkeleton'
 import ContentGridSkeleton from '@/components/ui/ContentGridSkeleton'
@@ -185,7 +188,13 @@ const TournamentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   
   // Obtener datos del torneo usando React Query
-  const { data: tournamentData, isLoading: tournamentLoading, error: tournamentError } = useQuery({
+  const {
+    data: tournamentData,
+    isLoading: tournamentLoading,
+    error: tournamentError,
+    refetch: refetchTournament,
+    isFetching: tournamentFetching,
+  } = useQuery({
     queryKey: ['tournament', id],
     queryFn: () => tournamentsService.getBySlugOrId(id!),
     enabled: !!id,
@@ -298,13 +307,7 @@ const TournamentDetailPage: React.FC = () => {
   const totalPoints = roundPoints(positions.reduce((sum, pos) => sum + pos.points, 0))
   const totalTeams = positions.length
 
-  // Función para obtener el icono de posición
-  const getPositionIcon = (position: number) => {
-    if (position === 1) return <Award className="h-5 w-5 text-yellow-500" />
-    if (position === 2) return <Award className="h-5 w-5 text-content-subtle" />
-    if (position === 3) return <Award className="h-5 w-5 text-orange-500" />
-    return <Trophy className="h-4 w-4 text-content-subtle" />
-  }
+  const podium = positions.filter((p) => p.position >= 1 && p.position <= 3).slice(0, 3)
 
   // Función para formatear fechas
   const formatDate = (dateString?: string) => {
@@ -339,16 +342,18 @@ const TournamentDetailPage: React.FC = () => {
   if (tournamentError) {
     return (
       <PageContainer>
-        <PageHeader title="Error al cargar el campeonato" />
-        <EmptyState
-          icon={Trophy}
+        <PageHeader
           title="Error al cargar el campeonato"
-          description="No se pudo cargar la información del campeonato."
-          actionLink={{
-            label: 'Volver a campeonatos',
-            href: '/campeonatos',
-          }}
+          breadcrumbs={<Breadcrumbs variant="dark" items={[{ label: 'Campeonatos', href: '/campeonatos' }, { label: 'Error' }]} />}
         />
+        <div className="rounded-card border border-line/70 bg-surface">
+          <ErrorState
+            title="Error al cargar el campeonato"
+            description="No se pudo cargar la información del campeonato."
+            onRetry={() => refetchTournament()}
+            retrying={tournamentFetching}
+          />
+        </div>
       </PageContainer>
     )
   }
@@ -356,7 +361,10 @@ const TournamentDetailPage: React.FC = () => {
   if (!tournament) {
     return (
       <PageContainer>
-        <PageHeader title="Campeonato no encontrado" />
+        <PageHeader
+          title="Campeonato no encontrado"
+          breadcrumbs={<Breadcrumbs variant="dark" items={[{ label: 'Campeonatos', href: '/campeonatos' }, { label: 'No encontrado' }]} />}
+        />
         <EmptyState
           icon={Trophy}
           title="Campeonato no encontrado"
@@ -416,6 +424,7 @@ const TournamentDetailPage: React.FC = () => {
         ]}
       />
       <PageHeader
+        eyebrow={translateTournamentType(tournament.type)}
         title={heroTitle || tournament.name}
         subtitle={heroSubtitle}
         breadcrumbs={
@@ -440,14 +449,9 @@ const TournamentDetailPage: React.FC = () => {
           <PageHeroStatsBar
             items={[
               {
-                icon: MapPin,
-                label: 'Ubicación',
-                value: tournament.location || 'Sin ubicación',
-              },
-              {
                 icon: Calendar,
-                label: 'Año',
-                value: tournament.year,
+                label: 'Temporada',
+                value: tournamentSeason || tournament.year,
                 raw: true,
               },
               {
@@ -460,210 +464,261 @@ const TournamentDetailPage: React.FC = () => {
                 label: 'Puntos repartidos',
                 value: totalPoints,
               },
+              {
+                icon: Trophy,
+                label: 'Campeón',
+                value: podium[0]?.team.name || '—',
+                raw: true,
+              },
             ]}
           />
         }
       />
 
-        {/* Información del campeonato y distribución por regiones */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
-          {/* Información del campeonato - 2/3 */}
-          <div className="lg:col-span-2">
-            <div className="bg-surface rounded-lg shadow-sm border border-line p-6">
-              <h2 className="text-xl font-semibold text-content mb-4">Sobre el campeonato</h2>
-              
-              <p className="text-content-muted leading-relaxed mb-6">
-                {tournament.description || 'El campeonato más importante de España para equipos de primera división. Celebrado en diferentes ciudades cada año con la participación de los mejores equipos del país.'}
+      {/* Resultados: lo primero que se viene a buscar */}
+      <section aria-labelledby="resultados-title" className="mb-10">
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3" data-reveal>
+          <div>
+            <p className="eyebrow mb-2 text-accent-600 dark:text-accent-400">Clasificación</p>
+            <h2 id="resultados-title" className="font-display text-display-sm font-bold text-content">
+              Resultados finales
+            </h2>
+            {isRegional && coefficientBaseSeason && (
+              <p className="mt-2 max-w-2xl text-sm text-content-muted">
+                Coeficiente regional de la temporada {coefficientBaseSeason} aplicado a los puntos base del campeonato.
               </p>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-4">
-                  <div className="flex items-center">
-                    <Trophy className="h-5 w-5 text-content-subtle mr-3" />
-                    <span className="text-content-muted">Tipo:</span>
-                    <span className="ml-2 font-medium text-content">{translateTournamentType(tournament.type)}</span>
-                  </div>
-                  
-                  <div className="flex items-center">
-                    <IconFrisbee />
-                    <span className="text-content-muted">Superficie:</span>
-                    <span className="ml-2 font-medium text-content">{translateSurface(tournament.surface)}</span>
-                  </div>
-                  
-                  <div className="flex items-center">
-                    <Users className="h-5 w-5 text-content-subtle mr-3" />
-                    <span className="text-content-muted">Categoría:</span>
-                    <span className="ml-2 font-medium text-content">{translateModality(tournament.category)}</span>
-                  </div>
-                  
-                  <div className="flex items-center">
-                    <IconSpain />
-                    <span className="text-content-muted">Región:</span>
-                    <span className="ml-2 font-medium text-content">
-                      {tournament.type === 'REGIONAL' ? (tournament.region?.name || 'Sin región') : 'Nacional'}
-                    </span>
-                  </div>
-                </div>
-                
-                <div className="space-y-4">
-                  <div className="flex items-center">
-                    <Clock className="h-5 w-5 text-content-subtle mr-3" />
-                    <span className="text-content-muted">Inicio:</span>
-                    <span className="ml-2 font-medium text-content">{formatDate(tournament.startDate)}</span>
-                  </div>
-                  
-                  <div className="flex items-center">
-                    <Clock className="h-5 w-5 text-content-subtle mr-3" />
-                    <span className="text-content-muted">Fin:</span>
-                    <span className="ml-2 font-medium text-content">{formatDate(tournament.endDate)}</span>
-                  </div>
-
-                  <div className="flex items-center">
-                    <MapPin className="h-5 w-5 text-content-subtle mr-3" />
-                    <span className="text-content-muted">Ubicación:</span>
-                    <span className="ml-2 font-medium text-content">{tournament.location || 'Sin ubicación'}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            )}
           </div>
-          
-          {/* Distribución por regiones - 1/3 */}
-          {regionStats.length > 0 && (
-            <div className="lg:col-span-1">
-              <div className="bg-surface rounded-lg shadow-sm border border-line p-6">
-                <h2 className="text-xl font-semibold text-content mb-4">Distribución por regiones</h2>
-                
-                <div className="flex justify-center mb-4">
-                  <ResponsiveContainer width={200} height={200}>
-                    <PieChart>
-                      <Pie
-                        data={regionStats}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={40}
-                        outerRadius={80}
-                        paddingAngle={1}
-                        dataKey="teams"
-                      >
-                        {regionStats.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                
-                <div className="space-y-2">
-                  {regionStats.map((region, index) => (
-                    <div key={index} className="flex items-center">
-                      <div 
-                        className="w-3 h-3 rounded-full mr-2" 
-                        style={{ backgroundColor: region.color }}
-                      />
-                      <span className="text-sm text-content">{region.name}</span>
-                      <span className="ml-auto text-sm text-content-muted">{region.teams}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
-        {/* Resultados finales */}
-        <div className="bg-surface rounded-lg shadow-sm border border-line p-8">
-          <h2 className="text-2xl font-bold text-content mb-2">Resultados finales</h2>
-          {isRegional && coefficientBaseSeason && (
-            <p className="text-sm text-content-muted mb-6">
-              Coeficiente regional de la temporada {coefficientBaseSeason} aplicado a los puntos base del campeonato.
-            </p>
-          )}
-          {!isRegional && <div className="mb-4" />}
-          {positions.length === 0 ? (
+        {positions.length === 0 ? (
+          <div className="rounded-card border border-line/70 bg-surface">
             <EmptyState
               icon={Trophy}
               title="No hay resultados disponibles"
               description="Este campeonato aún no tiene resultados registrados."
             />
-          ) : (
-            <DataTable caption="Resultados finales del campeonato" darkHeader={false}>
-              <thead className="bg-surface-muted">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-content-subtle uppercase tracking-wider">
-                      Posición
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-content-subtle uppercase tracking-wider">
-                      Equipo
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-content-subtle uppercase tracking-wider">
-                      Región
-                    </th>
-                    {isRegional && (
-                      <th className="px-6 py-3 text-left text-xs font-medium text-content-subtle uppercase tracking-wider">
-                        Coeficiente
-                      </th>
+          </div>
+        ) : (
+          <>
+            {podium.length >= 3 && (
+              <ol className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end sm:gap-4" aria-label="Podio">
+                {[podium[1], podium[0], podium[2]].map((p) => (
+                  <li
+                    key={p.id}
+                    data-reveal
+                    className={cn(
+                      'relative overflow-hidden rounded-card border bg-surface p-5 text-center shadow-raised',
+                      p.position === 1
+                        ? 'order-first border-gold/40 sm:order-none sm:pb-8 sm:pt-7'
+                        : 'border-line/70',
+                      p.position === 2 && 'sm:order-none',
+                      p.position === 3 && 'sm:order-none'
                     )}
-                    <th className="px-6 py-3 text-left text-xs font-medium text-content-subtle uppercase tracking-wider">
-                      Puntos
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="bg-surface divide-y divide-line">
-                  {positions.map((position) => (
-                    <tr key={position.id} className="hover:bg-surface-muted transition-colors">
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center">
-                          {getPositionIcon(position.position)}
-                          <span className="ml-2 text-sm font-medium text-content">
-                            {position.position}°
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="flex items-center">
-                          <div className="flex-shrink-0">
-                            <TeamLogo 
-                              name={position.team.name} 
-                              logo={position.team.logo} 
-                              size="md"
-                            />
-                          </div>
-                          <div className="ml-4">
-                            <Link
-                              to={getTeamPublicUrl(position.team)}
-                              className="text-sm font-medium text-content hover:text-link transition-colors"
-                            >
-                              {position.team.name}
-                            </Link>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm text-content">{position.team.region}</div>
-                      </td>
-                      {isRegional && (
-                        <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="text-sm text-content">
-                            {formatCoefficient(position.coefficient)}x
-                          </div>
-                        </td>
+                  >
+                    <span
+                      className={cn(
+                        'absolute inset-x-0 top-0 h-1',
+                        p.position === 1 ? 'bg-gold' : p.position === 2 ? 'bg-silver' : 'bg-bronze'
                       )}
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <div className="text-sm font-medium text-content">{formatInteger(position.points)}</div>
-                        {isRegional && position.coefficient !== 1 && (
-                          <div className="text-xs text-content-subtle">
-                            base {formatInteger(position.basePoints)}
-                          </div>
-                        )}
+                      aria-hidden="true"
+                    />
+                    {p.position === 1 && (
+                      <span
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-b from-gold-subtle/70 to-transparent"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <div className="relative flex flex-row items-center gap-4 text-left sm:flex-col sm:gap-3 sm:text-center">
+                      <TeamLogo name={p.team.name} logo={p.team.logo} size={p.position === 1 ? 'xl' : 'lg'} />
+                      <div className="min-w-0 flex-1 sm:flex-none">
+                        <p className="eyebrow flex items-center gap-1.5 sm:justify-center">
+                          <PositionMark position={p.position} size="sm" className="h-5 w-5 text-[0.625rem]" />
+                          {p.position}º puesto
+                        </p>
+                        <Link
+                          to={getTeamPublicUrl(p.team)}
+                          className={cn(
+                            'mt-1 block truncate font-display font-bold tracking-tight text-content hover:text-link',
+                            p.position === 1 ? 'text-xl' : 'text-lg'
+                          )}
+                        >
+                          {p.team.name}
+                        </Link>
+                        <p className="truncate text-sm text-content-subtle">{p.team.region}</p>
+                      </div>
+                      <p className="num shrink-0 font-display text-lg font-bold text-content sm:mt-1">
+                        {formatInteger(p.points)} <span className="text-xs font-medium text-content-subtle">pts</span>
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            <DataTable
+              caption="Resultados finales del campeonato"
+              darkHeader={false}
+              className="rounded-card border-line/70 shadow-raised"
+            >
+              <thead className="border-b border-line bg-surface-muted/60">
+                <tr>
+                  <th className="w-14 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-content-subtle sm:w-20 sm:px-6">
+                    Pos.
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-content-subtle sm:px-6">
+                    Equipo
+                  </th>
+                  <th className="hidden px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-content-subtle sm:table-cell sm:px-6">
+                    Región
+                  </th>
+                  {isRegional && (
+                    <th className="hidden px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-content-subtle sm:table-cell sm:px-6">
+                      Coeficiente
+                    </th>
+                  )}
+                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-content-subtle sm:px-6">
+                    Puntos
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line/70 bg-surface">
+                {positions.map((position) => (
+                  <tr
+                    key={position.id}
+                    className={cn(
+                      'transition-colors hover:bg-surface-muted/60',
+                      position.position === 1 && 'bg-gradient-to-r from-gold-subtle/50 to-transparent'
+                    )}
+                  >
+                    <td className="whitespace-nowrap px-4 py-3 sm:px-6">
+                      <PositionMark position={position.position} size="sm" />
+                    </td>
+                    <td className="px-4 py-3 sm:px-6">
+                      <div className="flex items-center gap-3">
+                        <TeamLogo name={position.team.name} logo={position.team.logo} size="sm" />
+                        <div className="min-w-0">
+                          <Link
+                            to={getTeamPublicUrl(position.team)}
+                            className="font-semibold text-content transition-colors hover:text-link"
+                          >
+                            {position.team.name}
+                          </Link>
+                          <p className="text-xs text-content-subtle sm:hidden">{position.team.region}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="hidden whitespace-nowrap px-4 py-3 text-sm text-content-muted sm:table-cell sm:px-6">
+                      {position.team.region}
+                    </td>
+                    {isRegional && (
+                      <td className="num hidden whitespace-nowrap px-4 py-3 text-right text-sm text-content-muted sm:table-cell sm:px-6">
+                        ×{formatCoefficient(position.coefficient)}
                       </td>
-                    </tr>
-                  ))}
-                </tbody>
+                    )}
+                    <td className="whitespace-nowrap px-4 py-3 text-right sm:px-6">
+                      <div className="num font-display text-sm font-bold text-content">
+                        {formatInteger(position.points)}
+                      </div>
+                      {isRegional && position.coefficient !== 1 && (
+                        <div className="num text-xs text-content-subtle">
+                          <span className="sm:hidden">×{formatCoefficient(position.coefficient)} · </span>
+                          base {formatInteger(position.basePoints)}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
             </DataTable>
+          </>
+        )}
+      </section>
+
+      {/* Información y distribución por regiones */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <section
+          data-reveal
+          aria-labelledby="sobre-title"
+          className="rounded-card border border-line/70 bg-surface p-5 shadow-raised sm:p-6 lg:col-span-2"
+        >
+          <h2 id="sobre-title" className="mb-4 font-display text-lg font-bold tracking-tight text-content">
+            Sobre el campeonato
+          </h2>
+          {tournament.description && (
+            <p className="mb-6 leading-relaxed text-content-muted">{tournament.description}</p>
           )}
-        </div>
+          <dl className="grid grid-cols-1 gap-x-8 gap-y-1 sm:grid-cols-2">
+            {[
+              { icon: <Trophy className={iconClass} />, label: 'Tipo', value: translateTournamentType(tournament.type) },
+              { icon: <IconFrisbee />, label: 'Superficie', value: translateSurface(tournament.surface) },
+              { icon: <Users className={iconClass} />, label: 'Categoría', value: translateModality(tournament.category) },
+              {
+                icon: <IconSpain />,
+                label: 'Región',
+                value: tournament.type === 'REGIONAL' ? tournament.region?.name || 'Sin región' : 'Nacional',
+              },
+              { icon: <Clock className={iconClass} />, label: 'Inicio', value: formatDate(tournament.startDate) },
+              { icon: <Clock className={iconClass} />, label: 'Fin', value: formatDate(tournament.endDate) },
+              { icon: <MapPin className={iconClass} />, label: 'Ubicación', value: tournament.location || 'Sin ubicación' },
+            ].map((row) => (
+              <div key={row.label} className="flex items-center border-b border-line/60 py-3">
+                {row.icon}
+                <dt className="text-sm text-content-muted">{row.label}</dt>
+                <dd className="ml-auto pl-3 text-right text-sm font-semibold text-content">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        {regionStats.length > 0 && (
+          <section
+            data-reveal
+            aria-labelledby="regiones-title"
+            className="rounded-card border border-line/70 bg-surface p-5 shadow-raised sm:p-6"
+          >
+            <h2 id="regiones-title" className="mb-4 font-display text-lg font-bold tracking-tight text-content">
+              Distribución por regiones
+            </h2>
+            <div className="relative mb-4 flex justify-center">
+              <ResponsiveContainer width={200} height={200}>
+                <PieChart>
+                  <Pie
+                    data={regionStats}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={58}
+                    outerRadius={88}
+                    paddingAngle={2}
+                    cornerRadius={4}
+                    stroke="none"
+                    dataKey="teams"
+                    animationDuration={900}
+                  >
+                    {regionStats.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span className="num font-display text-2xl font-bold text-content">{totalTeams}</span>
+                <span className="text-xs text-content-subtle">equipos</span>
+              </div>
+            </div>
+            <ul className="space-y-2">
+              {regionStats.map((region, index) => (
+                <li key={index} className="flex items-center text-sm">
+                  <span className="mr-2 h-2.5 w-2.5 rounded-full" style={{ backgroundColor: region.color }} />
+                  <span className="text-content">{region.name}</span>
+                  <span className="num ml-auto text-content-muted">{region.teams}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
     </PageContainer>
   )
 }
