@@ -27,6 +27,28 @@
   --color-brand-subtle: 238 242 255; /* primary-50  */
   --color-brand-strong: 67 56 202; /* primary-700 */
   --color-link: 79 70 229; /* primary-600, 6,3:1 sobre blanco */
+
+  /* Superficies de juego (texto ≥ 4,5:1 sobre su variante suave). */
+  --color-playa: 180 83 9; /* amber-700 */
+  --color-playa-subtle: 254 243 199; /* amber-100 */
+  --color-cesped: 4 120 87; /* emerald-700 */
+  --color-cesped-subtle: 209 250 229; /* emerald-100 */
+  /* Podio */
+  --color-gold: 202 138 4;
+  --color-gold-subtle: 254 249 195;
+  --color-silver: 100 116 139;
+  --color-silver-subtle: 241 245 249;
+  --color-bronze: 194 65 12;
+  --color-bronze-subtle: 255 237 213;
+  /* Estados */
+  --color-up: 5 150 105;
+  --color-down: 220 38 38;
+  --color-success: 4 120 87;
+  --color-success-subtle: 209 250 229;
+  --color-warning: 180 83 9;
+  --color-warning-subtle: 254 243 199;
+  --color-danger: 185 28 28;
+  --color-danger-subtle: 254 226 226;
 }
 
 .dark,
@@ -50,6 +72,25 @@
   --color-brand-subtle: 39 35 96; /* 7,25:1 con brand-strong */
   --color-brand-strong: 165 180 252; /* primary-300 */
   --color-link: 165 180 252; /* primary-300, 8,6:1 sobre surface */
+
+  --color-playa: 252 211 77; /* amber-300 */
+  --color-playa-subtle: 69 42 10;
+  --color-cesped: 110 231 183; /* emerald-300 */
+  --color-cesped-subtle: 6 52 40;
+  --color-gold: 250 204 21;
+  --color-gold-subtle: 66 52 8;
+  --color-silver: 203 213 225;
+  --color-silver-subtle: 38 48 70;
+  --color-bronze: 251 146 60;
+  --color-bronze-subtle: 72 32 10;
+  --color-up: 52 211 153;
+  --color-down: 248 113 113;
+  --color-success: 110 231 183;
+  --color-success-subtle: 6 52 40;
+  --color-warning: 252 211 77;
+  --color-warning-subtle: 69 42 10;
+  --color-danger: 252 165 165;
+  --color-danger-subtle: 69 16 16;
 }
 
 @layer base {
@@ -61,7 +102,8 @@
   }
 
   body {
-    @apply bg-canvas text-content;
+    @apply bg-canvas text-content antialiased;
+    text-rendering: optimizeLegibility;
     /*
      * El hero a sangre usa `w-screen`, y 100vw incluye el ancho de la scrollbar,
      * así que en escritorio sobraban unos 4-8px. Se usa `clip` y no `hidden`
@@ -69,6 +111,20 @@
      * de las cabeceras de pestañas y de la primera columna de la tabla.
      */
     overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background-color: rgb(249 115 22 / 0.25);
   }
 
   /* Elimina el destello gris nativo al tocar enlaces y botones. */
@@ -101,36 +157,95 @@
 }
 
 @layer components {
+  /*
+   * Botones. Son la base de `components/ui/Button.tsx` y siguen disponibles
+   * como clases para el panel de administración.
+   */
+  .btn-base {
+    @apply relative inline-flex select-none items-center justify-center gap-2 min-h-[44px] touch-manipulation whitespace-nowrap rounded-control px-4 py-2 text-sm font-semibold transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out-quart focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50;
+  }
+
   .btn-primary {
-    @apply inline-flex items-center justify-center min-h-[44px] touch-manipulation bg-primary-600 hover:bg-primary-500 text-white font-medium py-2 px-4 rounded-xl transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2;
+    @apply btn-base bg-primary-600 text-white shadow-[0_1px_0_0_rgb(255_255_255/0.15)_inset,0_1px_2px_rgb(30_27_75/0.2),0_6px_16px_-6px_rgb(79_70_229/0.6)] hover:bg-primary-500 hover:shadow-[0_1px_0_0_rgb(255_255_255/0.2)_inset,0_2px_4px_rgb(30_27_75/0.2),0_10px_24px_-8px_rgb(79_70_229/0.7)];
+  }
+
+  .btn-accent {
+    @apply btn-base bg-accent-500 text-white shadow-[0_1px_0_0_rgb(255_255_255/0.2)_inset,0_6px_16px_-6px_rgb(249_115_22/0.6)] hover:bg-accent-600;
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center min-h-[44px] touch-manipulation bg-surface-muted hover:bg-line text-content font-medium py-2 px-4 rounded-xl transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-secondary-500 focus:ring-offset-2;
+    @apply btn-base bg-surface-muted text-content hover:bg-line/70;
   }
 
   .btn-outline {
-    @apply inline-flex items-center justify-center min-h-[44px] touch-manipulation border border-line-strong hover:bg-surface-muted text-content-muted font-medium py-2 px-4 rounded-xl transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2;
+    @apply btn-base border border-line-strong bg-surface/60 text-content hover:border-content-subtle/50 hover:bg-surface-muted;
+  }
+
+  .btn-ghost {
+    @apply btn-base text-content-muted hover:bg-surface-muted hover:text-content;
+  }
+
+  .btn-danger {
+    @apply btn-base bg-danger text-white hover:opacity-90 dark:text-slate-900;
+  }
+
+  .btn-sm {
+    @apply min-h-[36px] rounded-[0.625rem] px-3 py-1.5 text-[0.8125rem];
+  }
+
+  .btn-lg {
+    @apply min-h-[52px] rounded-[0.875rem] px-6 text-base;
   }
 
   .input-field {
-    @apply w-full px-3 py-2 bg-surface text-content border border-line-strong rounded-lg placeholder:text-content-subtle focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-colors duration-200;
+    @apply w-full rounded-control border border-line-strong bg-surface px-3.5 py-2.5 text-content shadow-[0_1px_2px_rgb(15_23_42/0.04)] placeholder:text-content-subtle transition-[border-color,box-shadow] duration-200 hover:border-content-subtle/50 focus:border-primary-500 focus:outline-none focus:ring-4 focus:ring-primary-500/15;
+  }
+
+  .select-field {
+    @apply input-field appearance-none bg-no-repeat pr-10;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 0.75rem center;
   }
 
   .card {
-    @apply bg-surface border border-line/60 rounded-2xl shadow-sm p-6;
+    @apply rounded-card border border-line/70 bg-surface p-6 shadow-raised;
   }
 
   .card-hover {
-    @apply bg-surface border border-line/60 rounded-2xl shadow-sm p-6 hover:shadow-md transition-shadow duration-200 cursor-pointer;
+    @apply card cursor-pointer transition-[box-shadow,transform,border-color] duration-300 ease-out-expo hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lifted;
+  }
+
+  /* Tarjeta interactiva sin padding (enlaces de lista, tarjetas de equipo). */
+  .card-link {
+    @apply relative block rounded-card border border-line/70 bg-surface shadow-raised transition-[box-shadow,transform,border-color] duration-300 ease-out-expo hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lifted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:translate-y-0 active:scale-[0.99];
   }
 
   .section-title {
-    @apply font-display text-3xl font-bold text-content;
+    @apply font-display text-display-sm font-bold text-content;
+  }
+
+  /* Antetítulo en versalitas: da contexto sin competir con el título. */
+  .eyebrow {
+    @apply font-sans text-eyebrow font-semibold uppercase text-content-subtle;
+  }
+
+  /* Cifras: tabulares para que las columnas de puntos no bailen. */
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum' 1;
+  }
+
+  .scrollbar-none {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
   }
 
   .badge {
-    @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+    @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold;
   }
 
   .badge-primary {
@@ -142,15 +257,15 @@
   }
 
   .badge-success {
-    @apply bg-emerald-100 text-emerald-800;
+    @apply bg-success-subtle text-success;
   }
 
   .badge-warning {
-    @apply bg-accent-100 text-accent-800;
+    @apply bg-warning-subtle text-warning;
   }
 
   .badge-error {
-    @apply bg-red-100 text-red-800;
+    @apply bg-danger-subtle text-danger;
   }
 
   .page-container {
@@ -181,7 +296,7 @@
   }
 
   .page-header-title {
-    @apply font-display text-3xl font-bold text-content;
+    @apply font-display text-display-sm font-bold text-content;
   }
 
   .page-header-subtitle {
@@ -189,7 +304,14 @@
   }
 
   .hero-stats-bar-divider {
-    @apply -mx-4 mt-6 border-t border-primary-600/20 pt-5 sm:-mx-6 lg:-mx-8;
+    @apply relative mt-8 pt-6;
+  }
+
+  /* Filo de luz en lugar de una línea plana. */
+  .hero-stats-bar-divider::before {
+    content: '';
+    @apply absolute inset-x-0 top-0 h-px;
+    background: linear-gradient(90deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.06) 60%, transparent);
   }
 
   .hero-stats-bar {
@@ -210,23 +332,23 @@
   }
 
   .hero-stats-bar__item {
-    @apply flex min-w-[8.5rem] shrink-0 snap-start items-center gap-3 border-slate-800 md:min-w-0 md:border-l md:pl-6 first:md:border-l-0 first:md:pl-0;
+    @apply flex min-w-[9rem] shrink-0 snap-start flex-col gap-1.5 border-white/10 md:min-w-0 md:border-l md:pl-6 first:md:border-l-0 first:md:pl-0;
   }
 
   .hero-stats-bar__icon-wrap {
-    @apply flex h-12 w-12 shrink-0 items-center justify-center;
+    @apply flex items-center gap-1.5;
   }
 
   .hero-stats-bar__icon {
-    @apply h-7 w-7 text-accent-400;
+    @apply h-3.5 w-3.5 text-accent-400;
   }
 
   .hero-stats-bar__value {
-    @apply truncate font-display text-2xl font-bold tabular-nums tracking-tight text-white sm:text-3xl;
+    @apply truncate font-display text-[1.75rem] font-bold leading-none tabular-nums tracking-tight text-white sm:text-[2.125rem];
   }
 
   .hero-stats-bar__label {
-    @apply truncate text-sm text-slate-400;
+    @apply truncate text-eyebrow font-semibold uppercase text-slate-400;
   }
 
   .hero-stats-bar__skeleton-value {
@@ -254,11 +376,11 @@
   }
 
   .surface-badge-beach {
-    @apply badge bg-brand-subtle text-brand-strong;
+    @apply badge bg-playa-subtle text-playa;
   }
 
   .surface-badge-grass {
-    @apply badge bg-emerald-100 text-emerald-800;
+    @apply badge bg-cesped-subtle text-cesped;
   }
 
   .skip-link {
@@ -266,11 +388,11 @@
   }
 
   .nav-bar {
-    @apply relative bg-surface/70 backdrop-blur-xl border border-line/60 shadow-lg shadow-slate-900/5 rounded-2xl;
+    @apply relative rounded-2xl border border-line/60 bg-surface/75 shadow-[0_1px_0_0_rgb(255_255_255/0.6)_inset,0_8px_32px_-12px_rgb(30_27_75/0.18)] backdrop-blur-xl backdrop-saturate-150 transition-[background-color,border-color,box-shadow] duration-500;
   }
 
   .nav-bar--over-hero {
-    @apply bg-slate-900/40 backdrop-blur-xl border border-white/10 shadow-lg shadow-black/20;
+    @apply border-white/10 bg-slate-950/35 shadow-[0_1px_0_0_rgb(255_255_255/0.08)_inset,0_8px_32px_-12px_rgb(0_0_0/0.5)];
   }
 
   .nav-bar--over-hero .nav-link {
@@ -409,7 +531,7 @@
   }
 
   .bottom-nav__link {
-    @apply flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-2 text-content-muted touch-manipulation transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500;
+    @apply flex min-h-[60px] flex-col items-center justify-center gap-0.5 px-1 pb-1.5 pt-1.5 text-content-muted touch-manipulation transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500;
   }
 
   .bottom-nav__link:hover {
@@ -421,7 +543,7 @@
   }
 
   .bottom-nav__link--active svg {
-    @apply text-accent-500;
+    @apply text-brand-strong;
   }
 
   /*
@@ -429,7 +551,7 @@
    * tablas queda tapado en móvil.
    */
   .has-bottom-nav {
-    padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(3.75rem + env(safe-area-inset-bottom));
   }
 
   @screen md {
@@ -538,10 +660,79 @@
   }
 }
 
-/* Hero dot pattern */
+/* Hero dot pattern: retícula de puntos que se desvanece hacia abajo. */
 .hero-dots {
-  background-image: radial-gradient(circle, rgba(255,255,255,0.15) 1px, transparent 1px);
-  background-size: 28px 28px;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.11) 1px, transparent 1px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(ellipse 80% 90% at 70% 0%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse 80% 90% at 70% 0%, #000 20%, transparent 75%);
+}
+
+/*
+ * Malla de color de los héroes oscuros: índigo profundo con un halo naranja
+ * cálido arriba a la derecha. Es la firma visual de la marca.
+ */
+.hero-mesh {
+  background-color: #070b1a;
+  background-image:
+    radial-gradient(ellipse 55% 70% at 88% -10%, rgba(249, 115, 22, 0.22) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 80% at 8% 0%, rgba(79, 70, 229, 0.38) 0%, transparent 62%),
+    radial-gradient(ellipse 70% 60% at 50% 120%, rgba(67, 56, 202, 0.28) 0%, transparent 70%),
+    linear-gradient(180deg, #0b1024 0%, #070b1a 100%);
+}
+
+/* Grano fotográfico muy sutil: rompe el banding de los degradados. */
+.grain::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Arco de disco: guiño gráfico al vuelo del frisbee en los héroes. */
+.hero-arc {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* Tipografía de lectura para páginas de texto (legal, glosario, explicativas). */
+.prose-fedv {
+  @apply max-w-[68ch] text-[1.0625rem] leading-[1.7] text-content-muted;
+}
+
+.prose-fedv h2 {
+  @apply mt-12 mb-3 font-display text-2xl font-bold tracking-tight text-content first:mt-0;
+}
+
+.prose-fedv h3 {
+  @apply mt-8 mb-2 font-display text-lg font-semibold text-content;
+}
+
+.prose-fedv p,
+.prose-fedv ul,
+.prose-fedv ol {
+  @apply mb-4;
+}
+
+.prose-fedv ul {
+  @apply list-disc pl-5 marker:text-accent-500;
+}
+
+.prose-fedv ol {
+  @apply list-decimal pl-5 marker:text-content-subtle;
+}
+
+.prose-fedv a {
+  @apply font-medium text-link underline decoration-link/30 underline-offset-[3px] transition-colors hover:decoration-link;
+}
+
+.prose-fedv strong {
+  @apply font-semibold text-content;
 }
 
 /* Sports header — campo + arcos de disco (ultimate frisbee) */
@@ -599,23 +790,16 @@
   }
 }
 
-/* Footer — patrón sutil sobre fondo oscuro */
+/* Footer — noche profunda con los dos halos de la marca. */
 .footer-pattern {
   position: relative;
   overflow: hidden;
-  background-color: #020617;
+  background-color: #05081a;
   background-image:
-    radial-gradient(ellipse 70% 50% at 100% 0%, rgba(249, 115, 22, 0.07) 0%, transparent 55%),
-    radial-gradient(ellipse 50% 40% at 0% 100%, rgba(249, 115, 22, 0.04) 0%, transparent 50%),
-    repeating-linear-gradient(
-      -45deg,
-      transparent,
-      transparent 22px,
-      rgba(255, 255, 255, 0.025) 22px,
-      rgba(255, 255, 255, 0.025) 23px
-    ),
-    radial-gradient(circle, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
-  background-size: auto, auto, auto, 28px 28px;
+    radial-gradient(ellipse 50% 60% at 100% 0%, rgba(249, 115, 22, 0.13) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 70% at 0% 100%, rgba(79, 70, 229, 0.22) 0%, transparent 65%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: auto, auto, 26px 26px;
 }
 
 /* Scrollbar */
