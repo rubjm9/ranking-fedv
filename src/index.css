@@ -211,6 +211,31 @@
     @apply rounded-card border border-line/70 bg-surface p-6 shadow-raised;
   }
 
+  /* Texto de lectura (privacidad, términos): medida cómoda, ritmo vertical y
+     enlaces subrayados. Sustituye a `prose`, que no existe sin el plugin de
+     tipografía. */
+  .prose-fedv {
+    @apply max-w-[68ch] text-base leading-relaxed text-content-muted;
+  }
+  .prose-fedv > * + * {
+    @apply mt-4;
+  }
+  .prose-fedv h2 {
+    @apply mt-10 border-t border-line pt-8 font-display text-xl font-semibold text-content;
+  }
+  .prose-fedv h2 + * {
+    @apply mt-3;
+  }
+  .prose-fedv a {
+    @apply font-medium text-link underline decoration-link/30 underline-offset-4 transition-colors hover:decoration-link;
+  }
+  .prose-fedv strong {
+    @apply font-semibold text-content;
+  }
+  .prose-fedv ul {
+    @apply list-disc space-y-2 pl-5 marker:text-content-subtle;
+  }
+
   .card-hover {
     @apply card cursor-pointer transition-[box-shadow,transform,border-color] duration-300 ease-out-expo hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lifted;
   }

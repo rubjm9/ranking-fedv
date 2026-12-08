@@ -54,6 +54,10 @@ interface SectionNavProps {
   items: SectionNavItem[]
   ariaLabel?: string
   className?: string
+  /** `bar`: píldora horizontal fija (móvil y páginas de una columna). `rail`: índice vertical para una columna lateral. */
+  variant?: 'bar' | 'rail'
+  /** Título visible del índice en la variante `rail`. */
+  title?: string
 }
 
 /**
@@ -61,7 +65,13 @@ interface SectionNavProps {
  * está leyendo. Las secciones destino necesitan `scroll-mt-16` (que se suma al `scroll-padding-top` global) para
  * no quedar tapadas por la navbar más esta barra.
  */
-const SectionNav: React.FC<SectionNavProps> = ({ items, ariaLabel = 'Secciones de la página', className }) => {
+const SectionNav: React.FC<SectionNavProps> = ({
+  items,
+  ariaLabel = 'Secciones de la página',
+  className,
+  variant = 'bar',
+  title = 'En esta página',
+}) => {
   const active = useScrollSpy(items.map((i) => i.id))
   const reduced = usePrefersReducedMotion()
   const trackRef = useRef<HTMLDivElement>(null)
@@ -83,6 +93,36 @@ const SectionNav: React.FC<SectionNavProps> = ({ items, ariaLabel = 'Secciones d
     destino.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
     // Actualiza el hash sin pasar por el router (no hay navegación real).
     window.history.replaceState(window.history.state, '', `#${id}`)
+  }
+
+  if (variant === 'rail') {
+    return (
+      <nav aria-label={ariaLabel} className={cn('sticky top-28', className)}>
+        <p className="eyebrow mb-3 text-content-subtle">{title}</p>
+        <ol className="relative space-y-0.5 border-l border-line">
+          {items.map((item) => {
+            const isActive = item.id === active
+            return (
+              <li key={item.id}>
+                <a
+                  href={`#${item.id}`}
+                  aria-current={isActive ? 'location' : undefined}
+                  onClick={(e) => irA(e, item.id)}
+                  className={cn(
+                    '-ml-px block border-l-2 py-2 pl-4 pr-2 text-sm transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                    isActive
+                      ? 'border-primary-600 font-semibold text-content dark:border-primary-400'
+                      : 'border-transparent text-content-muted hover:border-line-strong hover:text-content'
+                  )}
+                >
+                  {item.label}
+                </a>
+              </li>
+            )
+          })}
+        </ol>
+      </nav>
+    )
   }
 
   return (
