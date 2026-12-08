@@ -477,7 +477,7 @@ const TournamentDetailPage: React.FC = () => {
 
       {/* Resultados: lo primero que se viene a buscar */}
       <section aria-labelledby="resultados-title" className="mb-10">
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-3" data-reveal>
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="eyebrow mb-2 text-accent-600 dark:text-accent-400">Clasificación</p>
             <h2 id="resultados-title" className="font-display text-display-sm font-bold text-content">
@@ -638,7 +638,6 @@ const TournamentDetailPage: React.FC = () => {
       {/* Información y distribución por regiones */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <section
-          data-reveal
           aria-labelledby="sobre-title"
           className="rounded-card border border-line/70 bg-surface p-5 shadow-raised sm:p-6 lg:col-span-2"
         >
@@ -673,7 +672,6 @@ const TournamentDetailPage: React.FC = () => {
 
         {regionStats.length > 0 && (
           <section
-            data-reveal
             aria-labelledby="regiones-title"
             className="rounded-card border border-line/70 bg-surface p-5 shadow-raised sm:p-6"
           >

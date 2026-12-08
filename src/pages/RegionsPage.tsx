@@ -188,7 +188,6 @@ const RegionsPage = () => {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Federaciones territoriales"
         title="Regiones"
         subtitle={
           referenceSeason
@@ -261,7 +260,7 @@ const RegionsPage = () => {
           {sortedRegions.map((region) => {
             const modCoefs = coeffMap.get(region.id)
             return (
-              <li key={region.id} data-reveal>
+              <li key={region.id}>
                 <Link
                   to={getRegionPublicUrl(region, regionSlugById)}
                   className="group flex h-full flex-col rounded-card border border-line/70 bg-surface p-5 shadow-raised transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lifted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
@@ -331,7 +330,7 @@ const RegionsPage = () => {
         </ul>
       )}
 
-      <section aria-labelledby="historico-coef" className="mb-12 rounded-card border border-line/70 bg-surface p-5 shadow-raised sm:p-6" data-reveal>
+      <section aria-labelledby="historico-coef" className="mb-12 rounded-card border border-line/70 bg-surface p-5 shadow-raised sm:p-6">
         <p className="eyebrow mb-1">Temporada a temporada</p>
         <h2 id="historico-coef" className="mb-4 font-display text-xl font-bold tracking-tight text-content">Histórico de coeficientes</h2>
         <SeasonNavigator
@@ -357,7 +356,7 @@ const RegionsPage = () => {
         </div>
       </section>
 
-      <section aria-labelledby="coef-explicacion" className="mb-8 rounded-card border border-line/70 bg-surface p-5 shadow-raised sm:p-7" data-reveal>
+      <section aria-labelledby="coef-explicacion" className="mb-8 rounded-card border border-line/70 bg-surface p-5 shadow-raised sm:p-7">
         <div className="mb-6 flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-subtle text-link">
             <Info className="h-5 w-5" aria-hidden="true" />

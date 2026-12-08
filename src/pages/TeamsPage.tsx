@@ -295,7 +295,6 @@ const TeamsPage = () => {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Clubes y filiales"
         title="Equipos"
         subtitle="Descubre todos los equipos participantes en el ranking FEDV"
         breadcrumbs={<Breadcrumbs variant="dark" items={[{ label: 'Equipos' }]} />}
@@ -521,7 +520,7 @@ const TeamsPage = () => {
           ) : (
             <ul className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
               {paginatedTeams.map((team) => (
-                <li key={team.id} data-reveal>
+                <li key={team.id}>
                   <Link
                     to={getTeamPublicUrl(team)}
                     className="group flex h-full flex-col rounded-card border border-line/70 bg-surface p-4 shadow-raised transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lifted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 sm:p-5"

@@ -81,16 +81,10 @@ const AboutPage: React.FC = () => {
         <div className="min-w-0 space-y-20">
           {/* En resumen: las tres ideas antes del detalle */}
           <section id="resumen" className={sectionClass} aria-labelledby="titulo-resumen">
-            <SectionHeader id="titulo-resumen" eyebrow="En resumen" title="Cómo se calcula el ranking" />
-            <ol className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              {PILARES.map(({ icon: Icon, title, text }, i) => (
-                <li key={title} className="card relative flex flex-col" data-reveal>
-                  <span
-                    className="num absolute right-5 top-5 font-display text-3xl font-bold text-line-strong/70"
-                    aria-hidden
-                  >
-                    {String(i + 1).padStart(2, '0')}
-                  </span>
+            <SectionHeader id="titulo-resumen" title="Cómo se calcula el ranking" />
+            <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {PILARES.map(({ icon: Icon, title, text }) => (
+                <li key={title} className="card flex flex-col">
                   <span className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-subtle text-link ring-1 ring-inset ring-primary-500/15">
                     <Icon className="h-6 w-6" aria-hidden />
                   </span>
@@ -98,10 +92,10 @@ const AboutPage: React.FC = () => {
                   <p className="text-sm leading-relaxed text-content-muted">{text}</p>
                 </li>
               ))}
-            </ol>
+            </ul>
             {/* Sustituye a la tabla de factores, que repetía los mismos cuatro
                 pesos que la ventana del coeficiente. */}
-            <div className="mt-6" data-reveal>
+            <div className="mt-6">
               <TemporalWeightChart />
             </div>
           </section>
@@ -186,7 +180,7 @@ const AboutPage: React.FC = () => {
           <section id="campeonatos" className={sectionClass} aria-labelledby="titulo-campeonatos">
             <SectionHeader id="titulo-campeonatos" eyebrow="Paso 2" title="Campeonatos nacionales y regionales" />
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <article className="card" data-reveal>
+              <article className="card">
                 <div className="mb-4 flex items-center gap-3">
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold-subtle">
                     <Award className="h-5 w-5 text-gold" aria-hidden />
@@ -198,7 +192,7 @@ const AboutPage: React.FC = () => {
                 </p>
               </article>
 
-              <article className="card" data-reveal>
+              <article className="card">
                 <div className="mb-4 flex items-center gap-3">
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-silver-subtle">
                     <Award className="h-5 w-5 text-silver" aria-hidden />
@@ -210,7 +204,7 @@ const AboutPage: React.FC = () => {
                 </p>
               </article>
 
-              <article className="card" data-reveal>
+              <article className="card">
                 <div className="mb-4 flex items-center gap-3">
                   <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-bronze-subtle">
                     <Award className="h-5 w-5 text-bronze" aria-hidden />
@@ -323,7 +317,7 @@ const AboutPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="mt-6" data-reveal>
+            <div className="mt-6">
               <RegionalCoeffExplainer />
             </div>
           </section>

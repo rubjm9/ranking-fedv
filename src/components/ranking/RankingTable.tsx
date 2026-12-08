@@ -75,7 +75,7 @@ const RankingTable: React.FC<RankingTableProps> = ({
     )
   }
 
-  const th = 'px-4 py-3 text-eyebrow font-semibold uppercase text-content-subtle'
+  const th = 'px-4 py-3 text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-content-subtle'
 
   return (
     <div ref={scopeRef} className="data-table-wrapper">

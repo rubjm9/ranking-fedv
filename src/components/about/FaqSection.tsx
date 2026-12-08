@@ -26,7 +26,7 @@ const FaqSection: React.FC<FaqSectionProps> = ({ items, id, className }) => {
 
   return (
     <section id={id} className={className} aria-labelledby={`${baseId}-heading`}>
-      <SectionHeader id={`${baseId}-heading`} eyebrow="Dudas habituales" title="Preguntas frecuentes" />
+      <SectionHeader id={`${baseId}-heading`} title="Preguntas frecuentes" />
 
       <div className="divide-y divide-line overflow-hidden rounded-card border border-line/70 bg-surface shadow-raised">
         {items.map((item, index) => {

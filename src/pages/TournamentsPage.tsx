@@ -254,7 +254,6 @@ const TournamentsPage = () => {
   return (
     <PageContainer>
       <PageHeader
-        eyebrow="Calendario y resultados"
         title="Campeonatos"
         subtitle="Explora y filtra todos los campeonatos del ranking FEDV"
         breadcrumbs={<Breadcrumbs variant="dark" items={[{ label: 'Campeonatos' }]} />}

@@ -211,7 +211,6 @@ const HomePage: React.FC = () => {
         <section aria-labelledby="home-tournaments-title">
           <SectionHeader
             id="home-tournaments-title"
-            eyebrow="Calendario"
             title="Campeonatos"
             description="Consulta los campeonatos próximos y pasados"
             action={
@@ -247,7 +246,7 @@ const HomePage: React.FC = () => {
           <p className="eyebrow mb-5">Explora</p>
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {EXPLORE_LINKS.map(({ to, title, text, icon: Icon }) => (
-              <li key={to} data-reveal>
+              <li key={to}>
                 <Link
                   to={to}
                   className="group flex h-full items-center gap-4 rounded-2xl border border-line/70 bg-surface px-4 py-4 transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"

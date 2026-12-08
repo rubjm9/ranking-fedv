@@ -58,7 +58,6 @@ const longDate = (iso?: string) =>
 export const NextTournamentTicket: React.FC<{ tournament: HomePageTournament }> = ({ tournament }) => (
   <Link
     to={`/campeonatos/${tournament.id}`}
-    data-reveal
     className="group relative flex flex-col gap-5 overflow-hidden rounded-card border border-line/70 bg-surface p-5 shadow-raised transition-[box-shadow,border-color,transform] duration-300 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lifted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 sm:flex-row sm:items-center sm:p-6"
   >
     {/* Troquel de la entrada */}
@@ -118,7 +117,6 @@ interface ListProps {
 
 const TournamentList: React.FC<ListProps> = ({ title, tournaments, loading, error, onRetry, variant }) => (
   <div
-    data-reveal
     className="flex flex-col overflow-hidden rounded-card border border-line/70 bg-surface shadow-raised"
   >
     <div className="flex items-center gap-2.5 border-b border-line/60 px-5 py-4">

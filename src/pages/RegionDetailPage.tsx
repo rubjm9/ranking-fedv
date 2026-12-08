@@ -963,7 +963,6 @@ const RegionDetailPage: React.FC = () => {
       <section id="coeficientes" className="mb-14 scroll-mt-16" aria-labelledby="titulo-coeficientes">
       <SectionHeader
         id="titulo-coeficientes"
-        eyebrow="Coeficiente regional"
         title="Coeficientes"
         description={`Multiplican los puntos que reparten los campeonatos regionales de ${region.name} en cada modalidad.`}
       />
@@ -1063,7 +1062,6 @@ const RegionDetailPage: React.FC = () => {
       <section id="puntos" className="mb-14 scroll-mt-16" aria-labelledby="titulo-puntos">
       <SectionHeader
         id="titulo-puntos"
-        eyebrow="Equipos de la región"
         title="Puntos"
         description="Los ocho equipos con más puntos, en la temporada elegida y en el acumulado histórico."
       />
@@ -1109,7 +1107,7 @@ const RegionDetailPage: React.FC = () => {
       </section>
 
       <section id="campeonatos" className="scroll-mt-16" aria-labelledby="titulo-campeonatos">
-        <SectionHeader id="titulo-campeonatos" eyebrow="Calendario" title="Campeonatos regionales" />
+        <SectionHeader id="titulo-campeonatos" title="Campeonatos regionales" />
         {tournaments.length === 0 ? (
           <EmptyState
             title="Sin campeonatos"

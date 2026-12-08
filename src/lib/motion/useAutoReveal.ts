@@ -18,6 +18,7 @@ export function useAutoReveal(rootRef: RefObject<HTMLElement>): void {
     if (!root || prefersReducedMotion()) return
 
     let frame = 0
+    let refreshTimer = 0
     const triggers: ScrollTrigger[] = []
 
     const fromVars = (el: Element): gsap.TweenVars => {
@@ -58,8 +59,17 @@ export function useAutoReveal(rootRef: RefObject<HTMLElement>): void {
       )
     }
 
+    // Los datos llegan después del primer pintado y cambian la altura de la
+    // página: sin refresh, los disparadores ya creados conservan posiciones
+    // viejas y un elemento visible podría quedarse oculto hasta seguir bajando.
+    const scheduleRefresh = () => {
+      window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => ScrollTrigger.refresh(), 200)
+    }
+
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(scan)
+      scheduleRefresh()
     }
 
     schedule()
@@ -69,6 +79,7 @@ export function useAutoReveal(rootRef: RefObject<HTMLElement>): void {
     return () => {
       observer.disconnect()
       if (frame) cancelAnimationFrame(frame)
+      window.clearTimeout(refreshTimer)
       triggers.forEach((t) => t.kill())
       root.querySelectorAll<HTMLElement>('[data-reveal-init]').forEach((el) => {
         el.removeAttribute('data-reveal-init')

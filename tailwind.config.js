@@ -94,7 +94,7 @@ export default {
         'display-sm': ['clamp(1.75rem, 1.4rem + 1.4vw, 2.25rem)', { lineHeight: '1.08', letterSpacing: '-0.025em' }],
         'display-md': ['clamp(2.125rem, 1.6rem + 2.2vw, 3rem)', { lineHeight: '1.04', letterSpacing: '-0.03em' }],
         'display-lg': ['clamp(2.75rem, 1.9rem + 3.6vw, 4.75rem)', { lineHeight: '0.98', letterSpacing: '-0.035em' }],
-        eyebrow: ['0.6875rem', { lineHeight: '1rem', letterSpacing: '0.14em' }],
+        eyebrow: ['0.8125rem', { lineHeight: '1.125rem', letterSpacing: '0' }],
       },
       borderRadius: {
         control: '0.75rem',

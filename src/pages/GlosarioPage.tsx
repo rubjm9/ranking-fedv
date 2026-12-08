@@ -81,13 +81,13 @@ const GlosarioPage: React.FC = () => {
                 {disponible ? (
                   <a
                     href={`#letra-${letra}`}
-                    className="num flex h-9 w-9 items-center justify-center rounded-lg bg-surface text-sm font-semibold text-content shadow-sm ring-1 ring-inset ring-line transition-colors hover:bg-primary-600 hover:text-white hover:ring-primary-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    className="num flex h-10 w-10 items-center justify-center rounded-lg bg-surface text-sm font-semibold text-content shadow-sm ring-1 ring-inset ring-line transition-colors hover:bg-primary-600 hover:text-white hover:ring-primary-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                   >
                     {letra}
                   </a>
                 ) : (
                   <span
-                    className="num flex h-9 w-9 items-center justify-center rounded-lg text-sm text-content-subtle/50"
+                    className="num flex h-10 w-10 items-center justify-center rounded-lg text-sm text-content-subtle/50"
                     aria-hidden
                   >
                     {letra}

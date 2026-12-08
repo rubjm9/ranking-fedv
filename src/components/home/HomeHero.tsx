@@ -176,7 +176,7 @@ const HomeHero: React.FC<HomeHeroProps> = ({ season, stats, statsLoading, topTea
         >
           {STAT_ITEMS.map((item) => (
             <div key={item.key} className="flex flex-col bg-slate-950/40 px-5 py-5 backdrop-blur sm:px-6">
-              <dt className="flex items-center gap-1 text-xs font-medium uppercase tracking-[0.12em] text-slate-400">
+              <dt className="flex items-center gap-1 text-sm font-medium text-slate-400">
                 {item.label}
                 {item.tooltip && <Tooltip content={item.tooltip} variant="onDark" className="-my-3 -ml-2" />}
               </dt>

@@ -141,7 +141,7 @@ const SectionNav: React.FC<SectionNavProps> = ({
               aria-current={isActive ? 'location' : undefined}
               onClick={(e) => irA(e, item.id)}
               className={cn(
-                'inline-flex min-h-[40px] items-center whitespace-nowrap rounded-xl px-3.5 text-sm font-semibold transition-[color,background-color,box-shadow] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                'inline-flex min-h-[44px] items-center whitespace-nowrap rounded-xl px-3.5 text-sm font-semibold transition-[color,background-color,box-shadow] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
                 isActive
                   ? 'bg-primary-600 text-white shadow-sm dark:bg-primary-500'
                   : 'text-content-muted hover:bg-surface-muted hover:text-content'

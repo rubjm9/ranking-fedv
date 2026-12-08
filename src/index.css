@@ -251,7 +251,7 @@
 
   /* Antetítulo en versalitas: da contexto sin competir con el título. */
   .eyebrow {
-    @apply font-sans text-eyebrow font-semibold uppercase text-content-subtle;
+    @apply font-sans text-eyebrow font-semibold text-content-subtle;
   }
 
   /* Cifras: tabulares para que las columnas de puntos no bailen. */
@@ -373,7 +373,7 @@
   }
 
   .hero-stats-bar__label {
-    @apply truncate text-eyebrow font-semibold uppercase text-slate-400;
+    @apply truncate text-eyebrow font-medium text-slate-400;
   }
 
   .hero-stats-bar__skeleton-value {

@@ -48,7 +48,6 @@ const SummaryCard: React.FC<SummaryCardProps> = ({ title, data, category, onView
 
   return (
     <article
-      data-reveal
       className="group/card flex h-full flex-col overflow-hidden rounded-card border border-line/70 bg-surface shadow-raised transition-[box-shadow,border-color] duration-300 hover:border-line-strong hover:shadow-lifted"
     >
       <header className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
