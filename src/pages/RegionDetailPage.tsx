@@ -18,6 +18,8 @@ import TeamLogo from '@/components/ui/TeamLogo'
 import InfoTooltip from '@/components/ui/Tooltip'
 import ShareButton from '@/components/ui/ShareButton'
 import DetailHeaderSkeleton from '@/components/ui/DetailHeaderSkeleton'
+import SectionNav from '@/components/ui/SectionNav'
+import SectionHeader from '@/components/ui/SectionHeader'
 import DataTable, {
   DataTableHead,
   DataTableHeaderCell,
@@ -101,6 +103,13 @@ const getTournamentTypeLabel = (type: string) => {
 
 const RegionDetailPage: React.FC = () => {
   const chart = useChartTheme()
+  const tooltipStyle = {
+    backgroundColor: chart.tooltipBg,
+    borderColor: chart.tooltipBorder,
+    color: chart.tooltipText,
+    borderRadius: 12,
+    fontSize: 13,
+  }
   const { slug } = useParams<{ slug: string }>()
   const navigate = useNavigate()
   const location = useLocation()
@@ -537,7 +546,7 @@ const RegionDetailPage: React.FC = () => {
   const averagePoints = teams.length > 0 ? totalPoints / teams.length : 0
 
   const chartData = teams.slice(0, 8).map(team => ({
-    name: team.name.length > 12 ? `${team.name.slice(0, 12)}…` : team.name,
+    name: team.name.length > 20 ? `${team.name.slice(0, 20)}…` : team.name,
     points: team.points,
   }))
 
@@ -545,7 +554,7 @@ const RegionDetailPage: React.FC = () => {
     .sort((a, b) => b.historicalPoints - a.historicalPoints)
     .slice(0, 8)
     .map(team => ({
-      name: team.name.length > 12 ? `${team.name.slice(0, 12)}…` : team.name,
+      name: team.name.length > 20 ? `${team.name.slice(0, 20)}…` : team.name,
       points: team.historicalPoints,
     }))
 
@@ -696,7 +705,17 @@ const RegionDetailPage: React.FC = () => {
         los campeonatos regionales, así que es a lo que viene la gente. Antes
         quedaba por debajo de los coeficientes y de dos gráficas.
       */}
-      <section className="mb-8" aria-labelledby="titulo-ranking-region">
+      <SectionNav
+        ariaLabel={`Secciones de ${region.name}`}
+        items={[
+          { id: 'ranking', label: 'Ranking' },
+          { id: 'coeficientes', label: 'Coeficientes' },
+          { id: 'puntos', label: 'Puntos' },
+          { id: 'campeonatos', label: 'Campeonatos' },
+        ]}
+      />
+
+      <section id="ranking" className="mb-14 scroll-mt-16" aria-labelledby="titulo-ranking-region">
         <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 id="titulo-ranking-region" className="font-display text-xl font-semibold text-content">
@@ -938,8 +957,18 @@ const RegionDetailPage: React.FC = () => {
         </div>
       </section>
 
-      <div className="card mb-8">
-        <h2 className="font-display text-lg font-semibold text-content mb-4">Coeficientes por temporada</h2>
+      {/* Las tres piezas del coeficiente (valor actual, evolución y desglose)
+          viven juntas: antes eran tres bloques sueltos al mismo nivel que el
+          ranking y no se entendía que hablaban de lo mismo. */}
+      <section id="coeficientes" className="mb-14 scroll-mt-16" aria-labelledby="titulo-coeficientes">
+      <SectionHeader
+        id="titulo-coeficientes"
+        eyebrow="Coeficiente regional"
+        title="Coeficientes"
+        description={`Multiplican los puntos que reparten los campeonatos regionales de ${region.name} en cada modalidad.`}
+      />
+      <div className="card mb-6">
+        <h3 className="font-display text-lg font-semibold text-content mb-4">Coeficientes por temporada</h3>
         {/* El selector vive arriba, en la cabecera del ranking, y controla
             toda la página. Aquí solo queda la explicación de la regla. */}
         <p className="text-sm text-content-muted">
@@ -955,23 +984,23 @@ const RegionDetailPage: React.FC = () => {
             const surface = key.startsWith('grass') ? 'GRASS' : 'BEACH'
             const pct = coef !== null ? ((coef - 0.80) / (1.20 - 0.80)) * 100 : 50
             return (
-              <div key={key} className="bg-surface-muted rounded-xl p-4">
-                <div className="flex items-center justify-between mb-2">
+              <div key={key} className="bg-surface-muted rounded-xl p-4 ring-1 ring-inset ring-line/50">
+                <div className="flex items-center justify-between gap-2 mb-2">
                   <span className="text-sm font-medium text-content-muted">{label}</span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${surface === 'GRASS' ? 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300' : 'bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'}`}>
+                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${surface === 'GRASS' ? 'bg-cesped-subtle text-cesped' : 'bg-playa-subtle text-playa'}`}>
                     {surface === 'GRASS' ? 'Césped' : 'Playa'}
                   </span>
                 </div>
                 {coef !== null ? (
                   <>
-                    <p className="text-2xl font-bold text-content mb-2">{formatCoefficient(coef)}×</p>
+                    <p className="num font-display text-2xl font-bold text-content mb-2">{formatCoefficient(coef)}×</p>
                     <CoefProgressBar pct={pct} barClass={style!.bar} />
-                    <div className="flex justify-between text-[10px] text-content-subtle mb-2">
+                    <div className="num flex justify-between text-xs text-content-subtle mb-2">
                       <span>{formatCoefficient(0.8)}</span>
                       <span>{formatCoefficient(1)}</span>
                       <span>{formatCoefficient(1.2)}</span>
                     </div>
-                    <span className={`text-xs ${style!.badge}`}>{style!.label}</span>
+                    <span className={`badge ${style!.badge}`}>{style!.label}</span>
                   </>
                 ) : (
                   <p className="text-sm text-content-subtle italic mt-1">Sin datos</p>
@@ -983,14 +1012,14 @@ const RegionDetailPage: React.FC = () => {
       </div>
 
       {evolutionChartData.length > 1 && (
-        <div className="card mb-8">
-          <h2 className="font-display text-lg font-semibold text-content mb-4">Evolución histórica</h2>
+        <div className="card mb-6">
+          <h3 className="font-display text-lg font-semibold text-content mb-4">Evolución histórica</h3>
           <ResponsiveContainer width="100%" height={280}>
             <LineChart data={evolutionChartData}>
               <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
-              <XAxis dataKey="season" tick={{ fontSize: 11 }} />
-              <YAxis domain={[0.75, 1.25]} tick={{ fontSize: 11 }} tickFormatter={(v: number) => formatCoefficient(v)} />
-              <Tooltip formatter={(v: number) => formatCoefficient(v)} />
+              <XAxis dataKey="season" tick={{ fontSize: 12, fill: chart.axis }} stroke={chart.axisLine} />
+              <YAxis domain={[0.75, 1.25]} tick={{ fontSize: 12, fill: chart.axis }} stroke={chart.axisLine} width={44} tickFormatter={(v: number) => formatCoefficient(v)} />
+              <Tooltip formatter={(v: number) => formatCoefficient(v)} contentStyle={tooltipStyle} />
               <Legend
                 /* plainline hace que el marcador reproduzca el trazo de cada
                    serie. Sin él la leyenda pinta seis marcadores idénticos y no
@@ -1023,26 +1052,34 @@ const RegionDetailPage: React.FC = () => {
         </div>
       )}
 
-      <div className="mb-8">
-        <RegionalCoefficientBreakdown
-          breakdown={breakdown}
-          regionId={regionId!}
-          isLoading={isLoadingBreakdown}
-          defaultExpanded
-        />
-      </div>
+      <RegionalCoefficientBreakdown
+        breakdown={breakdown}
+        regionId={regionId!}
+        isLoading={isLoadingBreakdown}
+        defaultExpanded
+      />
+      </section>
 
-      <div className="grid grid-cols-1 gap-8 mb-8 lg:grid-cols-2">
+      <section id="puntos" className="mb-14 scroll-mt-16" aria-labelledby="titulo-puntos">
+      <SectionHeader
+        id="titulo-puntos"
+        eyebrow="Equipos de la región"
+        title="Puntos"
+        description="Los ocho equipos con más puntos, en la temporada elegida y en el acumulado histórico."
+      />
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="card">
-          <h2 className="font-display text-lg font-semibold text-content mb-4">Ranking general {selectedSeason}</h2>
+          <h3 className="font-display text-lg font-semibold text-content mb-4">Ranking general {selectedSeason}</h3>
           {chartData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={200}>
-              <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
-                <XAxis dataKey="name" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} tickFormatter={formatChartAxis} />
-                <Tooltip formatter={(v: number) => formatPoints(v, 1)} />
-                <Bar dataKey="points" fill={chart.series[0]} radius={[4, 4, 0, 0]} />
+            /* Barras horizontales: los nombres de equipo se leen enteros en
+               el eje vertical, en vez de amontonarse a 10px bajo cada barra. */
+            <ResponsiveContainer width="100%" height={chartData.length * 36 + 32}>
+              <BarChart data={chartData} layout="vertical" margin={{ top: 0, right: 12, bottom: 0, left: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} horizontal={false} />
+                <XAxis type="number" tick={{ fontSize: 12, fill: chart.axis }} stroke={chart.axisLine} tickFormatter={formatChartAxis} />
+                <YAxis type="category" dataKey="name" width={132} tick={{ fontSize: 12, fill: chart.axis }} stroke={chart.axisLine} />
+                <Tooltip formatter={(v: number) => formatPoints(v, 1)} contentStyle={tooltipStyle} cursor={{ fill: chart.grid, opacity: 0.4 }} />
+                <Bar dataKey="points" name="Puntos" fill={chart.series[0]} radius={[0, 6, 6, 0]} barSize={18} />
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -1051,15 +1088,17 @@ const RegionDetailPage: React.FC = () => {
         </div>
 
         <div className="card">
-          <h2 className="font-display text-lg font-semibold text-content mb-4">Puntuación histórica</h2>
+          <h3 className="font-display text-lg font-semibold text-content mb-4">Puntuación histórica</h3>
           {historicalChartData.length > 0 ? (
-            <ResponsiveContainer width="100%" height={200}>
-              <BarChart data={historicalChartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
-                <XAxis dataKey="name" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 10 }} tickFormatter={formatChartAxis} />
-                <Tooltip formatter={(v: number) => formatPoints(v, 1)} />
-                <Bar dataKey="points" fill={chart.series[1]} radius={[4, 4, 0, 0]} />
+            /* Barras horizontales: los nombres de equipo se leen enteros en
+               el eje vertical, en vez de amontonarse a 10px bajo cada barra. */
+            <ResponsiveContainer width="100%" height={historicalChartData.length * 36 + 32}>
+              <BarChart data={historicalChartData} layout="vertical" margin={{ top: 0, right: 12, bottom: 0, left: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} horizontal={false} />
+                <XAxis type="number" tick={{ fontSize: 12, fill: chart.axis }} stroke={chart.axisLine} tickFormatter={formatChartAxis} />
+                <YAxis type="category" dataKey="name" width={132} tick={{ fontSize: 12, fill: chart.axis }} stroke={chart.axisLine} />
+                <Tooltip formatter={(v: number) => formatPoints(v, 1)} contentStyle={tooltipStyle} cursor={{ fill: chart.grid, opacity: 0.4 }} />
+                <Bar dataKey="points" name="Puntos" fill={chart.series[1]} radius={[0, 6, 6, 0]} barSize={18} />
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -1067,10 +1106,10 @@ const RegionDetailPage: React.FC = () => {
           )}
         </div>
       </div>
+      </section>
 
-
-      <div>
-        <h2 className="font-display text-lg font-semibold text-content mb-4">Campeonatos regionales</h2>
+      <section id="campeonatos" className="scroll-mt-16" aria-labelledby="titulo-campeonatos">
+        <SectionHeader id="titulo-campeonatos" eyebrow="Calendario" title="Campeonatos regionales" />
         {tournaments.length === 0 ? (
           <EmptyState
             title="Sin campeonatos"
@@ -1111,7 +1150,7 @@ const RegionDetailPage: React.FC = () => {
             </DataTableBody>
           </DataTable>
         )}
-      </div>
+      </section>
     </PageContainer>
   )
 }
