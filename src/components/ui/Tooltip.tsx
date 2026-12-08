@@ -113,7 +113,7 @@ const Tooltip: React.FC<TooltipProps> = ({ content, children, className = '', va
         <div
           id={id}
           role="tooltip"
-          className="fixed w-64 max-w-[calc(100vw-1rem)] p-3 bg-slate-900 text-white text-xs rounded-lg shadow-lg ring-1 ring-white/10 z-[9999] pointer-events-none"
+          className="pointer-events-none fixed z-[9999] w-64 max-w-[calc(100vw-1rem)] animate-fade-in rounded-xl bg-slate-900/95 px-3.5 py-2.5 text-[0.8125rem] font-normal normal-case leading-relaxed tracking-normal text-slate-100 shadow-overlay ring-1 ring-white/10 backdrop-blur-md"
           style={{
             top: coords.top,
             left: coords.left,

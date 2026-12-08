@@ -41,13 +41,13 @@ const Tabs: React.FC<TabsProps> = ({
 
   const getTabButtonClasses = (isActive: boolean) => {
     const baseClasses =
-      'flex items-center gap-2 px-4 py-2 min-h-[44px] text-sm font-medium transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 rounded-xl whitespace-nowrap'
+      'flex items-center gap-2 px-3 sm:px-4 py-2 min-h-[44px] text-sm font-semibold transition-[color,background-color,box-shadow] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-xl whitespace-nowrap'
 
     if (variant === 'pills') {
       return `${baseClasses} ${
         isActive
-          ? 'bg-brand-subtle text-brand-strong'
-          : 'text-content-subtle hover:text-content hover:bg-surface-muted'
+          ? 'bg-surface text-content shadow-[0_1px_2px_rgb(15_23_42/0.08),0_2px_8px_-2px_rgb(15_23_42/0.1)] ring-1 ring-line/60 dark:bg-surface-raised'
+          : 'text-content-muted hover:text-content'
       }`
     }
 
@@ -69,7 +69,13 @@ const Tabs: React.FC<TabsProps> = ({
   return (
     <div className={className}>
       <div className={`mb-6 ${variant === 'underline' || variant === 'default' ? 'border-b border-line' : ''}`}>
-        <nav className="flex gap-1 overflow-x-auto pb-1" aria-label="Tabs" role="tablist">
+        <nav
+          className={`flex gap-1 overflow-x-auto scrollbar-none ${
+            variant === 'pills' ? 'w-fit max-w-full rounded-2xl bg-surface-muted p-1 ring-1 ring-inset ring-line/60' : 'pb-1'
+          }`}
+          aria-label="Secciones"
+          role="tablist"
+        >
           {items.map((item) => {
             const Icon = item.icon
             const isActive = activeTab === item.id
@@ -84,14 +90,12 @@ const Tabs: React.FC<TabsProps> = ({
                 aria-controls={`tab-panel-${item.id}`}
                 id={`tab-${item.id}`}
               >
-                {Icon && <Icon className="h-4 w-4" />}
+                {Icon && <Icon className="hidden h-4 w-4 sm:block" aria-hidden="true" />}
                 <span>{item.label}</span>
                 {item.badge !== undefined && (
                   <span
-                    className={`ml-1 px-2 py-0.5 text-xs rounded-full ${
-                      isActive
-                        ? 'bg-brand-subtle text-brand-strong'
-                        : 'bg-line text-content-muted'
+                    className={`num ml-0.5 rounded-full px-2 py-0.5 text-xs ${
+                      isActive ? 'bg-brand-subtle text-brand-strong' : 'bg-line/70 text-content-muted'
                     }`}
                   >
                     {item.badge}

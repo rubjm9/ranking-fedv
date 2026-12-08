@@ -1,25 +1,11 @@
 import React from 'react'
+import { ArrowRight } from 'lucide-react'
 import TeamLogo from '@/components/ui/TeamLogo'
 import RankingTeamLink from '@/components/ranking/RankingTeamLink'
+import ChangeIndicator from '@/components/ranking/ChangeIndicator'
+import { PositionMark, SurfaceBadge } from '@/components/ui/Badges'
 import { formatPoints } from '@/utils/rankingCalculations'
-
-const getCategoryBadge = (category: string) => {
-  if (category.includes('beach')) {
-    return (
-      <span className="text-xs font-medium text-accent-300 bg-accent-900/40 px-2 py-0.5 rounded-full">
-        BEACH
-      </span>
-    )
-  }
-  if (category.includes('grass')) {
-    return (
-      <span className="text-xs font-medium text-emerald-300 bg-emerald-900/40 px-2 py-0.5 rounded-full">
-        GRASS
-      </span>
-    )
-  }
-  return null
-}
+import { cn } from '@/utils/cn'
 
 export const getCategoryShortName = (category: string) => {
   const names: Record<string, string> = {
@@ -38,23 +24,18 @@ interface SummaryCardProps {
   data: any[]
   category: string
   onViewFull: (category: string) => void
-  getRankIcon: (position: number) => React.ReactNode
-  getChangeIcon: (change: number) => React.ReactNode
-  getChangeText: (change: number) => string
+  /** Heredadas: el aspecto ahora lo resuelven PositionMark y ChangeIndicator. */
+  getRankIcon?: (position: number) => React.ReactNode
+  getChangeIcon?: (change: number) => React.ReactNode
+  getChangeText?: (change: number) => string
 }
 
-const SummaryCard: React.FC<SummaryCardProps> = ({
-  title,
-  data,
-  category,
-  onViewFull,
-  getRankIcon,
-  getChangeIcon,
-  getChangeText,
-}) => {
+/** Tarjeta "top 5" de una modalidad, usada en el resumen del ranking y en la portada. */
+const SummaryCard: React.FC<SummaryCardProps> = ({ title, data, category, onViewFull }) => {
   const top5 = data?.slice(0, 5) || []
+  const surface = category.startsWith('beach') ? 'BEACH' : category.startsWith('grass') ? 'GRASS' : null
 
-  const dataWithChanges = top5.map((team, index) => {
+  const rows = top5.map((team, index) => {
     const currentPosition = index + 1
     const change =
       team.position_change !== undefined
@@ -66,76 +47,52 @@ const SummaryCard: React.FC<SummaryCardProps> = ({
   })
 
   return (
-    <div className="bg-surface rounded-2xl shadow-sm border border-line overflow-hidden">
-      <div className="px-4 py-3 bg-slate-900 flex items-center justify-between">
-        <h3 className="text-white font-semibold text-sm">{title}</h3>
-        {getCategoryBadge(category)}
-      </div>
-      <div className="data-table-wrapper">
-        <table className="min-w-full divide-y divide-line">
-          <thead className="bg-surface-muted">
-            <tr>
-              <th className="px-3 py-2 text-left text-xs font-medium text-content-subtle uppercase">Pos</th>
-              <th className="px-3 py-2 text-left text-xs font-medium text-content-subtle uppercase">Cambio</th>
-              <th className="px-3 py-2 text-left text-xs font-medium text-content-subtle uppercase">Equipo</th>
-              <th className="px-3 py-2 text-left text-xs font-medium text-content-subtle uppercase">Pts</th>
-            </tr>
-          </thead>
-          <tbody className="bg-surface divide-y divide-line">
-            {dataWithChanges.map((team, index) => (
-              <tr key={team.team_id} className="hover:bg-surface-muted">
-                <td className="px-3 py-2 whitespace-nowrap">
-                  <div className="flex items-center">{getRankIcon(index + 1)}</div>
-                </td>
-                <td className="px-3 py-2 whitespace-nowrap">
-                  <div className="flex items-center">
-                    {getChangeIcon(team.change)}
-                    <span
-                      className={`ml-1 text-sm font-medium ${
-                        team.change > 0
-                          ? 'text-green-600 dark:text-green-300'
-                          : team.change < 0
-                            ? 'text-red-600 dark:text-red-300'
-                            : 'text-content-subtle'
-                      }`}
-                    >
-                      {getChangeText(team.change)}
-                    </span>
-                  </div>
-                </td>
-                <td className="px-3 py-2 whitespace-nowrap">
-                  <div className="flex items-center">
-                    <TeamLogo name={team.team_name} logo={team.logo} size="sm" />
-                    <div className="ml-2">
-                      <RankingTeamLink
-                        team={team}
-                        className="text-sm font-medium text-content hover:text-link transition-colors"
-                      >
-                        {team.team_name}
-                      </RankingTeamLink>
-                    </div>
-                  </div>
-                </td>
-                <td className="px-3 py-2 whitespace-nowrap">
-                  <span className="text-sm font-medium text-content">
-                    {formatPoints(team.total_points ?? 0, 1)}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="px-4 bg-surface-muted border-t border-line">
-        <button
-          type="button"
-          onClick={() => onViewFull(category)}
-          className="inline-flex items-center min-h-[44px] touch-manipulation text-xs text-link hover:text-brand-strong font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-        >
-          Ver ranking completo →
-        </button>
-      </div>
-    </div>
+    <article
+      className="group/card flex h-full flex-col overflow-hidden rounded-card border border-line/70 bg-surface shadow-raised transition-[box-shadow,border-color] duration-300 hover:border-line-strong hover:shadow-lifted"
+    >
+      <header className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
+        <h3 className="font-display text-base font-bold tracking-tight text-content">{title}</h3>
+        {surface && <SurfaceBadge surface={surface} />}
+      </header>
+
+      {rows.length === 0 ? (
+        <p className="flex-1 px-5 pb-5 text-sm text-content-subtle">Todavía no hay equipos en esta modalidad.</p>
+      ) : (
+        <ol className="flex-1 divide-y divide-line/60 border-t border-line/60">
+          {rows.map((team, index) => (
+            <li
+              key={team.team_id}
+              className={cn(
+                'flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-surface-muted/60',
+                index === 0 && 'bg-gradient-to-r from-gold-subtle/50 to-transparent'
+              )}
+            >
+              <PositionMark position={index + 1} size="sm" />
+              <TeamLogo name={team.team_name} logo={team.logo} size="sm" />
+              <RankingTeamLink
+                team={team}
+                className="min-w-0 flex-1 truncate text-sm font-semibold text-content transition-colors hover:text-link"
+              >
+                {team.team_name}
+              </RankingTeamLink>
+              <ChangeIndicator change={team.change} />
+              <span className="num w-16 text-right text-sm font-semibold text-content">
+                {formatPoints(team.total_points ?? 0, 1)}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <button
+        type="button"
+        onClick={() => onViewFull(category)}
+        className="flex min-h-[44px] items-center justify-between gap-2 border-t border-line/60 px-5 text-sm font-semibold text-link transition-colors hover:bg-surface-muted/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-500"
+      >
+        Ver ranking completo
+        <ArrowRight className="h-4 w-4 transition-transform group-hover/card:translate-x-0.5" aria-hidden="true" />
+      </button>
+    </article>
   )
 }
 

@@ -1,64 +1,54 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useRef } from 'react'
 import { formatPoints } from '@/utils/rankingCalculations'
-import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
+import { gsap, useGSAP, prefersReducedMotion } from '@/lib/motion'
 
 interface AnimatedPointsProps {
   value: number
   decimals?: number
+  /** Duración en milisegundos (se mantiene la API anterior). */
   duration?: number
   className?: string
 }
 
-function easeOutCubic(t: number): number {
-  return 1 - Math.pow(1 - t, 3)
-}
-
+/**
+ * Contador de puntos. Escribe directamente en el nodo con GSAP en lugar de
+ * pasar por el estado de React: cero re-renders durante la animación.
+ */
 const AnimatedPoints: React.FC<AnimatedPointsProps> = ({
   value,
   decimals = 1,
-  duration = 2000,
+  duration = 1600,
   className,
 }) => {
-  const sinMovimiento = usePrefersReducedMotion()
-  const [displayValue, setDisplayValue] = useState(0)
-  const rafRef = useRef<number>()
+  const ref = useRef<HTMLParagraphElement>(null)
 
-  useEffect(() => {
-    if (value <= 0) {
-      setDisplayValue(0)
-      return
-    }
-
-    // El CSS de prefers-reduced-motion no puede parar esto: es JavaScript sobre
-    // estado de React, no una animación CSS. Además de respetar la preferencia,
-    // ahorra unos 120 re-renders por contador.
-    if (sinMovimiento) {
-      setDisplayValue(value)
-      return
-    }
-
-    const startTimeRef = { current: 0 }
-
-    const animate = (timestamp: number) => {
-      if (!startTimeRef.current) startTimeRef.current = timestamp
-
-      const progress = Math.min((timestamp - startTimeRef.current) / duration, 1)
-      setDisplayValue(value * easeOutCubic(progress))
-
-      if (progress < 1) {
-        rafRef.current = requestAnimationFrame(animate)
+  useGSAP(
+    () => {
+      const el = ref.current
+      if (!el) return
+      const target = value > 0 ? value : 0
+      if (prefersReducedMotion() || target === 0) {
+        el.textContent = formatPoints(target, decimals)
+        return
       }
-    }
+      const counter = { v: 0 }
+      gsap.to(counter, {
+        v: target,
+        duration: duration / 1000,
+        ease: 'expo.out',
+        onUpdate: () => {
+          el.textContent = formatPoints(counter.v, decimals)
+        },
+      })
+    },
+    { dependencies: [value, decimals, duration], revertOnUpdate: true }
+  )
 
-    setDisplayValue(0)
-    rafRef.current = requestAnimationFrame(animate)
-
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current)
-    }
-  }, [value, duration, sinMovimiento])
-
-  return <p className={className}>{formatPoints(displayValue, decimals)}</p>
+  return (
+    <p className={className} aria-label={formatPoints(value > 0 ? value : 0, decimals)}>
+      {formatPoints(value > 0 ? value : 0, decimals)}
+    </p>
+  )
 }
 
 export default AnimatedPoints

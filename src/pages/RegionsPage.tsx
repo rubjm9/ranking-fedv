@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { MapPin, UsersRound, TrendingUp, ChevronRight, Loader2, ChevronDown, ChevronUp, Info } from 'lucide-react'
+import { MapPin, UsersRound, TrendingUp, ArrowUpRight, Trophy, ChevronDown, Info, Clock } from 'lucide-react'
 import { regionsService, getRegionPublicUrl, buildRegionPublicSlugById } from '@/services/apiService'
 import hybridRankingService from '@/services/hybridRankingService'
 import seasonService from '@/services/seasonService'
@@ -16,17 +16,31 @@ import RegionalCoefficientMatrix from '@/components/regions/RegionalCoefficientM
 import RegionalCoefficientBreakdown from '@/components/regions/RegionalCoefficientBreakdown'
 import { MODALITY_SHORT, MODALITY_LABELS, getCoefficientColor } from '@/components/regions/constants'
 import { usePageMeta } from '@/hooks/usePageMeta'
+import { useAuth } from '@/contexts/SimpleAuthContext'
+import ErrorState from '@/components/ui/ErrorState'
+import CardSkeleton from '@/components/ui/CardSkeleton'
+import SectionHeader from '@/components/ui/SectionHeader'
+import { cn } from '@/utils/cn'
+
+/** Escala visual del coeficiente: de 0,80 a 1,20 con la media nacional en 1,00. */
+const COEF_SCALE = [
+  { coef: '0.80', label: 'Sin puntos', relation: '−100%', effect: '−20% en puntos regionales', tone: 'bg-danger' },
+  { coef: '0.90', label: '50% por debajo de la media', relation: '−50%', effect: '−10% en puntos regionales', tone: 'bg-warning' },
+  { coef: '1.00', label: 'Igual a la media', relation: '0%', effect: 'Sin cambio', tone: 'bg-content-subtle' },
+  { coef: '1.10', label: '50% por encima de la media', relation: '+50%', effect: '+10% en puntos regionales', tone: 'bg-primary-500' },
+  { coef: '1.20', label: '≥ doble de la media', relation: '+100% o más', effect: '+20% en puntos regionales', tone: 'bg-success' },
+]
 
 const RegionsPage = () => {
   usePageMeta({ title: 'Regiones', description: 'Las regiones del ranking FEDV y el coeficiente regional de cada una.' })
 
-  const [showFormula, setShowFormula] = useState(false)
+  const { isAdmin } = useAuth()
   const [regionStats, setRegionStats] = useState<{
     mostActive: { name: string; count: number } | null
     pointsByName: Record<string, number>
   }>({ mostActive: null, pointsByName: {} })
 
-  const { data: regionsData, isLoading, error } = useQuery({
+  const { data: regionsData, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['regions'],
     queryFn: () => regionsService.getAll(),
   })
@@ -153,11 +167,9 @@ const RegionsPage = () => {
   if (error) {
     return (
       <PageContainer>
-        <div className="flex items-center justify-center h-64">
-          <div className="text-center">
-            <div className="text-red-500 mb-4">Error al cargar las regiones</div>
-            <button onClick={() => window.location.reload()} className="btn-primary">Reintentar</button>
-          </div>
+        <PageHeader title="Regiones" breadcrumbs={<Breadcrumbs variant="dark" items={[{ label: 'Regiones' }]} />} />
+        <div className="rounded-card border border-line/70 bg-surface">
+          <ErrorState title="Error al cargar las regiones" onRetry={() => refetch()} retrying={isFetching} />
         </div>
       </PageContainer>
     )
@@ -213,15 +225,114 @@ const RegionsPage = () => {
       />
 
       {!isLoadingCoeffs && referenceSeason && (regionalCoefficients?.length ?? 0) === 0 && (
-        <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-950/40 p-4 text-sm text-amber-900 dark:text-amber-300">
-          No hay coeficientes guardados para la temporada {referenceSeason}. Ejecuta{' '}
-          <strong>Reconstruir todo el sistema</strong> en Admin → Temporadas (con sesión iniciada)
-          o <code className="bg-amber-100 dark:bg-amber-950/50 px-1 rounded">npm run backfill-regional-coefficients</code>.
+        <div
+          role="status"
+          className="mb-6 flex items-start gap-3 rounded-2xl border border-warning/30 bg-warning-subtle p-4 text-sm text-content"
+        >
+          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+          {isAdmin ? (
+            <p>
+              No hay coeficientes guardados para la temporada {referenceSeason}. Ejecuta{' '}
+              <strong>Reconstruir todo el sistema</strong> en Admin → Temporadas (con sesión iniciada) o{' '}
+              <code className="rounded bg-surface/70 px-1">npm run backfill-regional-coefficients</code>.
+            </p>
+          ) : (
+            <p>
+              Los coeficientes de la temporada {referenceSeason} aún no se han publicado. Mientras tanto, las regiones
+              se muestran con coeficiente 1,00.
+            </p>
+          )}
         </div>
       )}
 
-      <div className="card mb-8">
-        <h2 className="text-lg font-semibold text-content mb-4">Histórico de coeficientes</h2>
+      <SectionHeader
+        id="regiones-lista"
+        eyebrow={referenceSeason ? `Coeficientes ${referenceSeason}` : undefined}
+        title="Todas las regiones"
+        description="Equipos, campeonatos y el coeficiente activo de cada modalidad."
+      />
+      {isLoading ? (
+        <div className="mb-12">
+          <CardSkeleton count={6} />
+        </div>
+      ) : (
+        <ul className="mb-12 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {sortedRegions.map((region) => {
+            const modCoefs = coeffMap.get(region.id)
+            return (
+              <li key={region.id}>
+                <Link
+                  to={getRegionPublicUrl(region, regionSlugById)}
+                  className="group flex h-full flex-col rounded-card border border-line/70 bg-surface p-5 shadow-raised transition-[transform,box-shadow,border-color] duration-300 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lifted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-subtle text-link transition-colors group-hover:bg-primary-600 group-hover:text-white">
+                      <MapPin className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <h3 className="min-w-0 flex-1 truncate font-display text-lg font-bold tracking-tight text-content transition-colors group-hover:text-link">
+                      {region.name}
+                    </h3>
+                    <ArrowUpRight
+                      className="h-4 w-4 shrink-0 text-content-subtle transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-link"
+                      aria-hidden="true"
+                    />
+                  </div>
+
+                  <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-xl bg-line/70 ring-1 ring-line/70">
+                    <div className="flex items-center gap-2 bg-surface-muted/60 px-3 py-2.5">
+                      <UsersRound className="h-4 w-4 text-content-subtle" aria-hidden="true" />
+                      <dt className="sr-only">Equipos</dt>
+                      <dd className="text-sm text-content-muted">
+                        <span className="num font-display text-base font-bold text-content">
+                          {region._count?.teams || region.teams?.length || 0}
+                        </span>{' '}
+                        equipos
+                      </dd>
+                    </div>
+                    <div className="flex items-center gap-2 bg-surface-muted/60 px-3 py-2.5">
+                      <Trophy className="h-4 w-4 text-content-subtle" aria-hidden="true" />
+                      <dt className="sr-only">Campeonatos</dt>
+                      <dd className="text-sm text-content-muted">
+                        <span className="num font-display text-base font-bold text-content">
+                          {region._count?.tournaments || region.tournaments?.length || 0}
+                        </span>{' '}
+                        campeonatos
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {modCoefs ? (
+                    <div className="mt-4">
+                      <p className="eyebrow mb-2">Coef. por modalidad</p>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {Object.entries(MODALITY_SHORT).map(([mod]) => {
+                          const coef = modCoefs[mod] ?? 1.0
+                          return (
+                            <div
+                              key={mod}
+                              className={cn('rounded-lg px-2 py-1.5', getCoefficientColor(coef))}
+                              title={MODALITY_LABELS[mod]}
+                            >
+                              <div className="num font-display text-sm font-bold">{formatCoefficient(coef)}</div>
+                              <div className="truncate text-xs opacity-80">{MODALITY_LABELS[mod]}</div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-4 text-xs italic text-content-subtle">Coeficientes pendientes de cálculo</p>
+                  )}
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      <section aria-labelledby="historico-coef" className="mb-12 rounded-card border border-line/70 bg-surface p-5 shadow-raised sm:p-6">
+        <p className="eyebrow mb-1">Temporada a temporada</p>
+        <h2 id="historico-coef" className="mb-4 font-display text-xl font-bold tracking-tight text-content">Histórico de coeficientes</h2>
         <SeasonNavigator
           seasons={availableSeasons}
           defaultSeason={referenceSeason}
@@ -243,174 +354,85 @@ const RegionsPage = () => {
             isLoading={isLoadingBreakdown}
           />
         </div>
-      </div>
+      </section>
 
-      {isLoading ? (
-        <div className="flex items-center justify-center h-64">
-          <Loader2 className="w-8 h-8 animate-spin text-link" />
+      <section aria-labelledby="coef-explicacion" className="mb-8 rounded-card border border-line/70 bg-surface p-5 shadow-raised sm:p-7">
+        <div className="mb-6 flex items-center gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-subtle text-link">
+            <Info className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <h2 id="coef-explicacion" className="font-display text-xl font-bold tracking-tight text-content">
+            Cómo se calcula el coeficiente regional
+          </h2>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-10">
-          {sortedRegions.map(region => {
-            const modCoefs = coeffMap.get(region.id)
-            return (
-              <Link key={region.id} to={getRegionPublicUrl(region, regionSlugById)} className="card-hover group">
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center">
-                      <MapPin className="h-7 w-7 text-link" strokeWidth={1.5} />
-                    </div>
-                    <div className="ml-3">
-                      <h3 className="text-lg font-semibold text-content group-hover:text-link transition-colors">
-                        {region.name}
-                      </h3>
-                    </div>
-                  </div>
-                  <ChevronRight className="h-5 w-5 text-content-subtle group-hover:text-link transition-colors" />
-                </div>
 
-                <div className="space-y-3 mb-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-content-muted">Equipos:</span>
-                    <span className="text-sm font-medium text-content">
-                      {region._count?.teams || region.teams?.length || 0}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-content-muted">Campeonatos:</span>
-                    <span className="text-sm font-medium text-content">
-                      {region._count?.tournaments || region.tournaments?.length || 0}
-                    </span>
-                  </div>
-                </div>
+        <ol className="grid gap-3 text-sm text-content-muted md:grid-cols-3">
+          <li className="rounded-2xl bg-surface-muted/60 p-4 ring-1 ring-inset ring-line/50">
+            <p className="eyebrow mb-1.5 text-link">Paso 1</p>
+            Al final de cada temporada, sumamos los puntos que tienen los equipos de cada región en el ranking (incluye
+            CE1 y CE2 de las últimas 4 temporadas con coeficiente de antigüedad 1.0 / 0.8 / 0.5 / 0.2).
+          </li>
+          <li className="rounded-2xl bg-surface-muted/60 p-4 ring-1 ring-inset ring-line/50">
+            <p className="eyebrow mb-1.5 text-link">Paso 2</p>
+            Calculamos la media nacional: total de puntos de todas las regiones dividido entre el número de regiones.
+          </li>
+          <li className="rounded-2xl bg-surface-muted/60 p-4 ring-1 ring-inset ring-line/50">
+            <p className="eyebrow mb-1.5 text-link">Paso 3</p>
+            La desviación de cada región respecto a la media determina el coeficiente. Una región con el doble de la
+            media obtiene +20% (máximo). Una región en cero obtiene −20% (mínimo).
+          </li>
+        </ol>
 
-                {modCoefs ? (
+        {/* Escala: cada punto de la regla es una fila de la antigua tabla */}
+        <div className="mt-8">
+          <p className="eyebrow mb-4">Del mínimo al máximo</p>
+          <div className="relative">
+            <div
+              className="absolute left-0 right-0 top-[0.4375rem] hidden h-1.5 rounded-full bg-gradient-to-r from-danger via-content-subtle/40 to-success md:block"
+              aria-hidden="true"
+            />
+            <ul className="relative grid gap-3 md:grid-cols-5 md:gap-4">
+              {COEF_SCALE.map((step) => (
+                <li key={step.coef} className="flex items-start gap-3 md:flex-col md:items-center md:text-center">
+                  <span className={cn('mt-0.5 h-5 w-5 shrink-0 rounded-full ring-4 ring-surface md:mt-0', step.tone)} aria-hidden="true" />
                   <div>
-                    <p className="text-xs text-content-subtle mb-2 font-medium uppercase tracking-wide">Coef. por modalidad</p>
-                    <div className="grid grid-cols-3 gap-1">
-                      {Object.entries(MODALITY_SHORT).map(([mod, short]) => {
-                        const coef = modCoefs[mod] ?? 1.0
-                        return (
-                          <div
-                            key={mod}
-                            className={`rounded px-1.5 py-1 text-center ${getCoefficientColor(coef)}`}
-                            title={MODALITY_LABELS[mod]}
-                          >
-                            <div className="text-xs font-bold">{formatCoefficient(coef)}</div>
-                            <div className="text-[10px] opacity-75" aria-hidden="true">{short}</div>
-                            <span className="sr-only">{MODALITY_LABELS[mod]}</span>
-                          </div>
-                        )
-                      })}
-                    </div>
+                    <p className="num font-display text-lg font-bold text-content">{step.coef}</p>
+                    <p className="text-sm font-medium text-content">{step.label}</p>
+                    <p className="text-xs text-content-subtle">
+                      Relación con la media: {step.relation} · {step.effect}
+                    </p>
                   </div>
-                ) : (
-                  <div className="text-xs text-content-subtle italic">Coeficientes pendientes de cálculo</div>
-                )}
-              </Link>
-            )
-          })}
-        </div>
-      )}
-
-      <div className="card mb-8">
-        <button
-          onClick={() => setShowFormula(v => !v)}
-          className="w-full flex items-center justify-between text-left"
-        >
-          <div className="flex items-center gap-2">
-            <Info className="h-5 w-5 text-link" />
-            <h3 className="text-lg font-semibold text-content">Cómo se calcula el coeficiente regional</h3>
+                </li>
+              ))}
+            </ul>
           </div>
-          {showFormula ? (
-            <ChevronUp className="h-5 w-5 text-content-subtle" />
-          ) : (
-            <ChevronDown className="h-5 w-5 text-content-subtle" />
-          )}
-        </button>
+        </div>
 
-        {showFormula && (
-          <div className="mt-6 space-y-4 text-sm text-content-muted">
-            <div className="bg-brand-subtle rounded-xl p-4">
-              <p className="font-mono text-brand-strong text-center text-base">
+        <details className="group mt-8 rounded-2xl border border-line/70 [&_summary::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-content">
+            Ver la fórmula exacta
+            <ChevronDown className="h-4 w-4 text-content-subtle transition-transform group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div className="space-y-4 border-t border-line/70 p-4 text-sm text-content-muted">
+            <div className="overflow-x-auto rounded-xl bg-brand-subtle p-4">
+              <p className="whitespace-nowrap text-center font-mono text-base text-brand-strong">
                 coef = clamp(1.0 + (pts_región − media_nacional) / media_nacional × <strong>0.20</strong>, 0.80, 1.20)
               </p>
             </div>
-
-            <div className="space-y-2">
-              <p>
-                <strong>Paso 1:</strong> Al final de cada temporada, sumamos los puntos que tienen los equipos
-                de cada región en el ranking (incluye CE1 y CE2 de las últimas 4 temporadas con coeficiente de
-                antigüedad 1.0 / 0.8 / 0.5 / 0.2).
-              </p>
-              <p>
-                <strong>Paso 2:</strong> Calculamos la media nacional: total de puntos de todas las regiones
-                dividido entre el número de regiones.
-              </p>
-              <p>
-                <strong>Paso 3:</strong> La desviación de cada región respecto a la media determina el coeficiente.
-                Una región con el doble de la media obtiene +20% (máximo). Una región en cero obtiene −20% (mínimo).
-              </p>
-              <p>
-                <strong>El 0.20 no es arbitrario</strong>: es exactamente el tope que se ha fijado (±20%).
-                No hay parámetros ocultos.
-              </p>
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs border-collapse">
-                <thead>
-                  <tr className="bg-surface-muted">
-                    <th className="text-left p-2 font-medium">Puntos región</th>
-                    <th className="text-left p-2 font-medium">Relación con media</th>
-                    <th className="text-left p-2 font-medium">Coeficiente</th>
-                    <th className="text-left p-2 font-medium">Efecto</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  <tr>
-                    <td className="p-2">≥ doble de la media</td>
-                    <td className="p-2">+100% o más</td>
-                    <td className="p-2 font-bold text-emerald-700 dark:text-emerald-300">1.20</td>
-                    <td className="p-2">+20% en puntos regionales</td>
-                  </tr>
-                  <tr className="bg-surface-muted">
-                    <td className="p-2">50% por encima de la media</td>
-                    <td className="p-2">+50%</td>
-                    <td className="p-2 font-bold text-brand-strong">1.10</td>
-                    <td className="p-2">+10% en puntos regionales</td>
-                  </tr>
-                  <tr>
-                    <td className="p-2">Igual a la media</td>
-                    <td className="p-2">0%</td>
-                    <td className="p-2 font-bold text-content-muted">1.00</td>
-                    <td className="p-2">Sin cambio</td>
-                  </tr>
-                  <tr className="bg-surface-muted">
-                    <td className="p-2">50% por debajo de la media</td>
-                    <td className="p-2">−50%</td>
-                    <td className="p-2 font-bold text-amber-700 dark:text-amber-300">0.90</td>
-                    <td className="p-2">−10% en puntos regionales</td>
-                  </tr>
-                  <tr>
-                    <td className="p-2">Sin puntos</td>
-                    <td className="p-2">−100%</td>
-                    <td className="p-2 font-bold text-red-700 dark:text-red-300">0.80</td>
-                    <td className="p-2">−20% en puntos regionales</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 rounded-lg p-3 text-xs text-amber-800 dark:text-amber-300">
-              <strong>Nota:</strong> El coeficiente se calcula por separado para las 6 modalidades
-              (playa mixto, playa open, playa femenino, césped mixto, césped open, césped femenino),
-              aunque actualmente solo se aplica a las modalidades que tienen campeonatos regionales.
-              El sistema está preparado para incorporar nuevas modalidades automáticamente.
-            </div>
+            <p>
+              <strong>El 0.20 no es arbitrario</strong>: es exactamente el tope que se ha fijado (±20%). No hay
+              parámetros ocultos.
+            </p>
           </div>
-        )}
-      </div>
+        </details>
+
+        <div className="mt-4 rounded-2xl border border-warning/30 bg-warning-subtle p-4 text-xs text-content">
+          <strong>Nota:</strong> El coeficiente se calcula por separado para las 6 modalidades (playa mixto, playa
+          open, playa femenino, césped mixto, césped open, césped femenino), aunque actualmente solo se aplica a las
+          modalidades que tienen campeonatos regionales. El sistema está preparado para incorporar nuevas modalidades
+          automáticamente.
+        </div>
+      </section>
     </PageContainer>
   )
 }

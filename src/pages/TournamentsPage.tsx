@@ -1,10 +1,14 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Calendar, Trophy, MapPin, Search, Eye, UsersRound, BarChart3 } from 'lucide-react'
+import { Calendar, Trophy, MapPin, UsersRound, BarChart3, ChevronRight } from 'lucide-react'
 import PageContainer from '@/components/layout/PageContainer'
 import PageHeader from '@/components/layout/PageHeader'
 import PageHeroStatsBar from '@/components/layout/PageHeroStatsBar'
 import EmptyState from '@/components/ui/EmptyState'
+import ErrorState from '@/components/ui/ErrorState'
+import Breadcrumbs from '@/components/ui/Breadcrumbs'
+import { SurfaceBadge, TypeBadge } from '@/components/ui/Badges'
+import { FilterBar, FilterSelect, ResultsLine, SearchField } from '@/components/ui/FilterBar'
 import DataTable from '@/components/ui/DataTable'
 import TableSkeleton from '@/components/ui/TableSkeleton'
 import TableColumnFilter from '@/components/ui/TableColumnFilter'
@@ -21,11 +25,11 @@ type SortDirection = 'asc' | 'desc'
 const ORDEN_POR_DEFECTO: SortField = 'year'
 const DIRECCION_POR_DEFECTO: SortDirection = 'desc'
 
-const filterSelectClass =
-  'h-7 w-full min-w-[5.5rem] rounded-md border border-line bg-surface px-2 text-xs text-content-muted focus:border-primary-400 focus:outline-none focus:ring-1 focus:ring-primary-400'
 
 const TournamentsPage = () => {
   usePageMeta({ title: 'Campeonatos', description: 'Calendario y resultados de los campeonatos de ultimate frisbee disputados en España.' })
+
+  const navigate = useNavigate()
 
   // Los filtros viven en la URL: así la vista se puede compartir y sobrevive
   // a entrar en un torneo y volver atrás, que en móvil es el recorrido normal.
@@ -39,7 +43,7 @@ const TournamentsPage = () => {
   const [sortDirection] = useUrlState<SortDirection>('dir', DIRECCION_POR_DEFECTO)
   const escribirUrl = useUrlBatch()
 
-  const { data: tournamentsData, isLoading, error } = useQuery({
+  const { data: tournamentsData, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ['tournaments'],
     queryFn: () => tournamentsService.getAll(),
   })
@@ -217,33 +221,42 @@ const TournamentsPage = () => {
     setSearchTerm('')
   }
 
-  const stopPropagation = (event: React.SyntheticEvent) => {
-    event.stopPropagation()
-  }
-
   if (error) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="flex items-center justify-center h-64">
-          <div className="text-center">
-            <div className="text-red-500 mb-4">Error al cargar los campeonatos</div>
-            <button
-              onClick={() => window.location.reload()}
-              className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700"
-            >
-              Reintentar
-            </button>
-          </div>
+      <PageContainer>
+        <PageHeader
+          title="Campeonatos"
+          breadcrumbs={<Breadcrumbs variant="dark" items={[{ label: 'Campeonatos' }]} />}
+        />
+        <div className="rounded-card border border-line/70 bg-surface">
+          <ErrorState title="Error al cargar los campeonatos" onRetry={() => refetch()} retrying={isFetching} />
         </div>
-      </div>
+      </PageContainer>
     )
   }
+
+  // Con el orden por temporada (el de siempre) la lista se agrupa por temporada;
+  // con cualquier otro orden, agrupar rompería la ordenación elegida.
+  const groupBySeason = sortField === 'year'
+  const groups: { key: string; label: string | null; items: typeof sortedTournaments }[] = []
+  sortedTournaments.forEach((t) => {
+    const key = groupBySeason ? String(t.year) : 'all'
+    let group = groups[groups.length - 1]
+    if (!group || group.key !== key) {
+      group = { key, label: groupBySeason ? formatSeason(t.year) : null, items: [] }
+      groups.push(group)
+    }
+    group.items.push(t)
+  })
+
+  const tournamentHref = (id: string) => `/campeonatos/${id}`
 
   return (
     <PageContainer>
       <PageHeader
         title="Campeonatos"
         subtitle="Explora y filtra todos los campeonatos del ranking FEDV"
+        breadcrumbs={<Breadcrumbs variant="dark" items={[{ label: 'Campeonatos' }]} />}
         statsBar={
           <PageHeroStatsBar
             isLoading={isLoading || isLoadingPositionsStats}
@@ -273,230 +286,196 @@ const TournamentsPage = () => {
         }
       />
 
+      <FilterBar label="Filtrar campeonatos" className="lg:flex-wrap xl:flex-nowrap">
+        <SearchField
+          id="buscar-campeonato"
+          value={searchTerm}
+          onChange={setSearchTerm}
+          placeholder="Buscar campeonato…"
+          label="Buscar campeonato por nombre"
+          className="sm:basis-full xl:basis-auto"
+        />
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-1 sm:flex-wrap xl:flex-none xl:flex-nowrap">
+          <FilterSelect id="f-temporada" label="Temporada" value={selectedYear} onChange={setSelectedYear} active={!!selectedYear} className="sm:min-w-[9rem] sm:flex-1 xl:flex-none">
+            <option value="">Temporada</option>
+            {years.map((year) => (
+              <option key={year} value={year.toString()}>
+                {formatSeason(year)}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect id="f-tipo" label="Tipo" value={selectedType} onChange={setSelectedType} active={!!selectedType} className="sm:min-w-[8rem] sm:flex-1 xl:flex-none">
+            <option value="">Tipo</option>
+            {types.map((type) => (
+              <option key={type} value={type}>
+                {getTypeLabel(type)}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect id="f-superficie" label="Superficie" value={selectedSurface} onChange={setSelectedSurface} active={!!selectedSurface} className="sm:min-w-[9rem] sm:flex-1 xl:flex-none">
+            <option value="">Superficie</option>
+            {surfaces.map((surface) => (
+              <option key={surface} value={surface}>
+                {getSurfaceLabel(surface)}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect id="f-categoria" label="Categoría" value={selectedCategory} onChange={setSelectedCategory} active={!!selectedCategory} className="sm:min-w-[9rem] sm:flex-1 xl:flex-none">
+            <option value="">Categoría</option>
+            {categories.map((category) => (
+              <option key={category} value={category}>
+                {getCategoryLabel(category)}
+              </option>
+            ))}
+          </FilterSelect>
+          <FilterSelect id="f-region" label="Región" value={selectedRegion} onChange={setSelectedRegion} active={!!selectedRegion} className="col-span-2 sm:col-span-1 sm:min-w-[9rem] sm:flex-1 xl:flex-none">
+            <option value="">Región</option>
+            {hasNationalTournaments && <option value="__national__">Nacional</option>}
+            {regionOptions.map((region) => (
+              <option key={region.id} value={region.id}>
+                {region.name}
+              </option>
+            ))}
+          </FilterSelect>
+        </div>
+      </FilterBar>
+
       {isLoading ? (
-        <TableSkeleton rows={8} columns={7} showLeadingAvatar />
+        <TableSkeleton rows={8} columns={6} showLeadingAvatar />
       ) : sortedTournaments.length === 0 && !hasActiveFilters ? (
         <EmptyState
           icon={Trophy}
           title="No se encontraron campeonatos"
           description="Aún no hay campeonatos registrados en el sistema."
-          actionLink={{ label: 'Ver campeonatos recientes', href: '/campeonatos' }}
         />
       ) : (
         <>
-          <div className="mb-3 flex items-center justify-between gap-3">
-            <p className="text-xs text-content-subtle">
-              {sortedTournaments.length} campeonato{sortedTournaments.length !== 1 ? 's' : ''} encontrado{sortedTournaments.length !== 1 ? 's' : ''}
-            </p>
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="text-xs text-content-subtle hover:text-link transition-colors"
-              >
-                Limpiar filtros
-              </button>
-            )}
-          </div>
+          <ResultsLine
+            count={sortedTournaments.length}
+            singular="campeonato encontrado"
+            plural="campeonatos encontrados"
+            onClear={hasActiveFilters ? clearFilters : undefined}
+          />
 
-          <DataTable caption="Listado de campeonatos" darkHeader={false}>
-            <thead className="bg-surface-muted border-b border-line">
-              <tr>
-                <TableColumnFilter
-                  label="Campeonato"
-                  sortIcon={getSortState('name')}
-                  onSort={() => handleSort('name')}
-                  active={!!searchTerm}
-                >
-                  <div className="relative min-w-[10rem]">
-                    <Search className="pointer-events-none absolute left-2 top-1/2 h-3 w-3 -translate-y-1/2 text-content-subtle" />
-                    <input
-                      type="text"
-                      placeholder="Buscar..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      onClick={stopPropagation}
-                      className={`${filterSelectClass} pl-7`}
-                    />
-                  </div>
-                </TableColumnFilter>
-
-                <TableColumnFilter
-                  label="Temporada"
-                  sortIcon={getSortState('year')}
-                  onSort={() => handleSort('year')}
-                  active={!!selectedYear}
-                >
-                  <select
-                    value={selectedYear}
-                    onChange={(e) => setSelectedYear(e.target.value)}
-                    onClick={stopPropagation}
-                    className={filterSelectClass}
-                  >
-                    <option value="">Todas</option>
-                    {years.map(year => (
-                      <option key={year} value={year.toString()}>
-                        {formatSeason(year)}
-                      </option>
-                    ))}
-                  </select>
-                </TableColumnFilter>
-
-                <TableColumnFilter
-                  label="Tipo"
-                  sortIcon={getSortState('type')}
-                  onSort={() => handleSort('type')}
-                  active={!!selectedType}
-                >
-                  <select
-                    value={selectedType}
-                    onChange={(e) => setSelectedType(e.target.value)}
-                    onClick={stopPropagation}
-                    className={filterSelectClass}
-                  >
-                    <option value="">Todos</option>
-                    {types.map(type => (
-                      <option key={type} value={type}>{getTypeLabel(type)}</option>
-                    ))}
-                  </select>
-                </TableColumnFilter>
-
-                <TableColumnFilter
-                  label="Superficie"
-                  sortIcon={getSortState('surface')}
-                  onSort={() => handleSort('surface')}
-                  active={!!selectedSurface}
-                >
-                  <select
-                    value={selectedSurface}
-                    onChange={(e) => setSelectedSurface(e.target.value)}
-                    onClick={stopPropagation}
-                    className={filterSelectClass}
-                  >
-                    <option value="">Todas</option>
-                    {surfaces.map(surface => (
-                      <option key={surface} value={surface}>{getSurfaceLabel(surface)}</option>
-                    ))}
-                  </select>
-                </TableColumnFilter>
-
-                <TableColumnFilter
-                  label="Categoría"
-                  sortIcon={getSortState('category')}
-                  onSort={() => handleSort('category')}
-                  active={!!selectedCategory}
-                >
-                  <select
-                    value={selectedCategory}
-                    onChange={(e) => setSelectedCategory(e.target.value)}
-                    onClick={stopPropagation}
-                    className={filterSelectClass}
-                  >
-                    <option value="">Todas</option>
-                    {categories.map(category => (
-                      <option key={category} value={category}>{getCategoryLabel(category)}</option>
-                    ))}
-                  </select>
-                </TableColumnFilter>
-
-                <TableColumnFilter
-                  label="Región"
-                  sortIcon={getSortState('region')}
-                  onSort={() => handleSort('region')}
-                  active={!!selectedRegion}
-                >
-                  <select
-                    value={selectedRegion}
-                    onChange={(e) => setSelectedRegion(e.target.value)}
-                    onClick={stopPropagation}
-                    className={filterSelectClass}
-                  >
-                    <option value="">Todas</option>
-                    {hasNationalTournaments && (
-                      <option value="__national__">Nacional</option>
-                    )}
-                    {regionOptions.map(region => (
-                      <option key={region.id} value={region.id}>{region.name}</option>
-                    ))}
-                  </select>
-                </TableColumnFilter>
-
-                <TableColumnFilter label="Acción" sortIcon="none" />
-              </tr>
-            </thead>
-            <tbody className="bg-surface divide-y divide-line">
-              {sortedTournaments.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-sm text-content-subtle">
-                    No hay campeonatos que coincidan con los filtros aplicados.
-                  </td>
-                </tr>
-              ) : (
-                sortedTournaments.map((tournament) => (
-                  <tr
-                    key={tournament.id}
-                    className="hover:bg-surface-muted transition-colors"
-                  >
-                    <td className="px-6 py-4">
-                      <div className="flex items-center">
-                        {getCombinedIcon(tournament.surface, tournament.category)}
-                        <div className="ml-3">
-                          <Link
-                            to={`/campeonatos/${tournament.id}`}
-                            className="text-sm font-medium text-content hover:text-link transition-colors"
-                          >
-                            {tournament.name}
-                          </Link>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <div className="flex items-center text-sm text-content">
-                        <Calendar className="h-4 w-4 text-content-subtle mr-2" />
-                        {formatSeason(tournament.year)}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                        tournament.type === 'CE1'
-                          ? 'bg-yellow-100 dark:bg-yellow-950/50 text-yellow-800 dark:text-yellow-300'
-                          : tournament.type === 'CE2'
-                          ? 'bg-surface-muted text-content'
-                          : 'bg-brand-subtle text-brand-strong'
-                      }`}>
-                        {getTypeLabel(tournament.type)}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-content">
-                      {getSurfaceLabel(tournament.surface)}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-content">
-                      {tournament.category ? getCategoryLabel(tournament.category) : '-'}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-content">
-                      {tournament.region ? (
-                        <div className="flex items-center">
-                          <MapPin className="h-4 w-4 text-content-subtle mr-1" />
-                          {tournament.region.name}
-                        </div>
-                      ) : (
-                        <span className="text-content-subtle">Nacional</span>
+          {sortedTournaments.length === 0 ? (
+            <EmptyState
+              icon={Trophy}
+              title="Sin resultados"
+              description="No hay campeonatos que coincidan con los filtros aplicados."
+              action={{ label: 'Limpiar filtros', onClick: clearFilters }}
+            />
+          ) : (
+            <>
+              {/* Escritorio: tabla agrupada por temporada */}
+              <div className="hidden md:block">
+                <DataTable caption="Listado de campeonatos" darkHeader={false} className="rounded-card border-line/70 shadow-raised">
+                  <thead className="border-b border-line bg-surface-muted/60">
+                    <tr>
+                      <TableColumnFilter label="Campeonato" sortIcon={getSortState('name')} onSort={() => handleSort('name')} active={!!searchTerm} />
+                      <TableColumnFilter label="Temporada" sortIcon={getSortState('year')} onSort={() => handleSort('year')} active={!!selectedYear} />
+                      <TableColumnFilter label="Tipo" sortIcon={getSortState('type')} onSort={() => handleSort('type')} active={!!selectedType} />
+                      <TableColumnFilter label="Superficie" sortIcon={getSortState('surface')} onSort={() => handleSort('surface')} active={!!selectedSurface} />
+                      <TableColumnFilter label="Categoría" sortIcon={getSortState('category')} onSort={() => handleSort('category')} active={!!selectedCategory} />
+                      <TableColumnFilter label="Región" sortIcon={getSortState('region')} onSort={() => handleSort('region')} active={!!selectedRegion} />
+                    </tr>
+                  </thead>
+                  {groups.map((group) => (
+                    <tbody key={group.key} className="divide-y divide-line/70 bg-surface">
+                      {group.label && (
+                        <tr className="bg-surface-muted/40">
+                          <th colSpan={6} scope="colgroup" className="px-4 py-2 text-left sm:px-6">
+                            <span className="eyebrow text-content-muted">Temporada {group.label}</span>
+                            <span className="ml-2 text-xs text-content-subtle">· {group.items.length}</span>
+                          </th>
+                        </tr>
                       )}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right">
-                      <Link
-                        to={`/campeonatos/${tournament.id}`}
-                        className="inline-flex items-center justify-center w-8 h-8 text-content-muted hover:text-link hover:bg-brand-subtle rounded-lg transition-colors"
-                        title="Ver detalles"
-                      >
-                        <Eye className="h-5 w-5" />
-                      </Link>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </DataTable>
+                      {group.items.map((tournament) => (
+                        <tr
+                          key={tournament.id}
+                          className="group cursor-pointer transition-colors hover:bg-surface-muted/60 focus-within:bg-brand-subtle/50"
+                          onClick={(e) => {
+                            if ((e.target as HTMLElement).closest('a')) return
+                            navigate(tournamentHref(tournament.id))
+                          }}
+                        >
+                          <td className="px-4 py-3.5 sm:px-6">
+                            <div className="flex items-center gap-3">
+                              {getCombinedIcon(tournament.surface, tournament.category)}
+                              <Link
+                                to={tournamentHref(tournament.id)}
+                                className="font-semibold text-content transition-colors group-hover:text-link focus:outline-none focus-visible:underline"
+                              >
+                                {tournament.name}
+                              </Link>
+                            </div>
+                          </td>
+                          <td className="num whitespace-nowrap px-4 py-3.5 text-sm text-content-muted sm:px-6">
+                            {formatSeason(tournament.year)}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 sm:px-6">
+                            <TypeBadge type={tournament.type} />
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 sm:px-6">
+                            <SurfaceBadge surface={tournament.surface} />
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-sm text-content-muted sm:px-6">
+                            {tournament.category ? getCategoryLabel(tournament.category) : '—'}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-sm text-content-muted sm:px-6">
+                            {tournament.region ? (
+                              <span className="inline-flex items-center gap-1.5">
+                                <MapPin className="h-3.5 w-3.5 text-content-subtle" aria-hidden="true" />
+                                {tournament.region.name}
+                              </span>
+                            ) : (
+                              <span className="text-content-subtle">Nacional</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  ))}
+                </DataTable>
+              </div>
+
+              {/* Móvil: tarjetas agrupadas */}
+              <div className="space-y-6 md:hidden">
+                {groups.map((group) => (
+                  <section key={group.key} aria-label={group.label ? `Temporada ${group.label}` : undefined}>
+                    {group.label && (
+                      <h2 className="sticky top-[4.75rem] z-10 -mx-4 mb-2 bg-canvas/90 px-4 py-2 backdrop-blur">
+                        <span className="eyebrow text-content-muted">Temporada {group.label}</span>
+                        <span className="ml-2 text-xs text-content-subtle">· {group.items.length}</span>
+                      </h2>
+                    )}
+                    <ul className="space-y-2.5">
+                      {group.items.map((tournament) => (
+                        <li key={tournament.id}>
+                          <Link
+                            to={tournamentHref(tournament.id)}
+                            className="flex items-center gap-3 rounded-2xl border border-line/70 bg-surface p-4 shadow-raised transition-colors active:bg-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                          >
+                            {getCombinedIcon(tournament.surface, tournament.category)}
+                            <div className="min-w-0 flex-1">
+                              <p className="font-semibold leading-snug text-content">{tournament.name}</p>
+                              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-content-subtle">
+                                <TypeBadge type={tournament.type} />
+                                <SurfaceBadge surface={tournament.surface} />
+                                {tournament.category && <span>{getCategoryLabel(tournament.category)}</span>}
+                                <span aria-hidden="true">·</span>
+                                <span>{tournament.region?.name || 'Nacional'}</span>
+                              </div>
+                            </div>
+                            <ChevronRight className="h-4 w-4 shrink-0 text-content-subtle" aria-hidden="true" />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
     </PageContainer>

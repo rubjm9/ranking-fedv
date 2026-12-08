@@ -4,26 +4,15 @@ import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '@/contexts/SimpleAuthContext'
 import { Menu, X, Trophy, UsersRound, MapPin, Calendar, Settings, Home, ChevronDown, Info, Disc3 } from 'lucide-react'
 import RankingMegaMenu from './RankingMegaMenu'
+import BrandMark from './BrandMark'
+import { IconBeach, IconGrass } from '@/components/ui/SurfaceIcons'
+import { CATEGORY_AXES, CATEGORY_AXIS_LABEL, RANKING_SLUG_MATRIX, rankingPath } from '@/constants/rankingNav'
 import RegionsMenu from './RegionsMenu'
 import ThemeToggle from './ThemeToggle'
 import { buildRegionPublicSlugById, getRegionPublicUrl, regionsService } from '@/services/apiService'
 import { useNavOverHero } from '@/hooks/useNavOverHero'
 import { useInertBackground } from '@/hooks/useInertBackground'
 
-const megamenuItems = [
-  { label: 'Playa Mixto', to: '/ranking/beach-mixed' },
-  { label: 'Playa Women', to: '/ranking/beach-women' },
-  { label: 'Playa Open', to: '/ranking/beach-open' },
-  { label: 'Césped Mixto', to: '/ranking/grass-mixed' },
-  { label: 'Césped Women', to: '/ranking/grass-women' },
-  { label: 'Césped Open', to: '/ranking/grass-open' },
-  { label: 'Ranking global', to: '/ranking/general' },
-  { label: 'Ranking Playa', to: '/ranking/playa' },
-  { label: 'Ranking Césped', to: '/ranking/cesped' },
-  { label: 'Ranking Mixto', to: '/ranking/mixto' },
-  { label: 'Ranking Open', to: '/ranking/open' },
-  { label: 'Ranking Women', to: '/ranking/women' },
-]
 
 const Navbar: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
@@ -156,8 +145,7 @@ const Navbar: React.FC = () => {
   }`
 
   const navBarTheme = isOverHero ? ' nav-bar--over-hero' : ''
-  const navTitleClass = isOverHero ? 'text-white' : 'text-content'
-
+  
   return (
     <nav className="fixed top-0 inset-x-0 z-50 px-4 sm:px-6 pt-3 pointer-events-none">
       {isMenuOpen && (
@@ -170,17 +158,16 @@ const Navbar: React.FC = () => {
       <div className={`nav-bar max-w-7xl mx-auto pointer-events-auto${navBarTheme}`}>
         <div className="flex justify-between items-center h-14 px-4 sm:px-5">
           <div className="flex items-center min-w-0">
-            <Link to="/" className="flex items-center min-h-[44px] touch-manipulation mr-6 lg:mr-10 shrink-0">
-              <span className={`font-display text-xl font-bold ${navTitleClass}`}>
-                Ranking <span className="text-accent-500">FEDV</span>
-              </span>
+            <Link
+              to="/"
+              className="group mr-6 flex min-h-[44px] shrink-0 touch-manipulation items-center lg:mr-8"
+              aria-label="Ranking FEDV, inicio"
+            >
+              <BrandMark tone={isOverHero ? 'light' : 'default'} />
             </Link>
 
-            <div className="hidden md:flex md:items-center md:gap-1">
+            <div className="hidden md:flex md:items-center md:gap-0.5">
               <Link to="/" className={getNavLinkClass('/')}>
-                <span className="nav-link__icon">
-                  <Home className="w-4 h-4" />
-                </span>
                 Inicio
               </Link>
 
@@ -191,10 +178,9 @@ const Navbar: React.FC = () => {
                     setRankingMenuOpen((prev) => !prev)
                   }}
                   className={`nav-link${isRankingActive ? ' nav-link--active' : ''}`}
+                  aria-expanded={rankingMenuOpen}
+                  aria-haspopup="true"
                 >
-                  <span className="nav-link__icon">
-                    <Trophy className="w-4 h-4" />
-                  </span>
                   Ranking
                   <ChevronDown className={`w-3 h-3 opacity-60 transition-transform duration-200 ${rankingMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
@@ -204,18 +190,12 @@ const Navbar: React.FC = () => {
               </div>
 
               {navigationBeforeRegions.map((item) => {
-                const Icon = item.icon
                 return (
                   <Link
                     key={item.name}
                     to={item.href}
                     className={getNavLinkClass(item.href)}
                   >
-                    {Icon && (
-                      <span className="nav-link__icon">
-                        <Icon className="w-4 h-4" />
-                      </span>
-                    )}
                     {item.name}
                   </Link>
                 )
@@ -228,10 +208,9 @@ const Navbar: React.FC = () => {
                     setRegionsMenuOpen((prev) => !prev)
                   }}
                   className={`nav-link${isRegionsActive ? ' nav-link--active' : ''}`}
+                  aria-expanded={regionsMenuOpen}
+                  aria-haspopup="true"
                 >
-                  <span className="nav-link__icon">
-                    <MapPin className="w-4 h-4" />
-                  </span>
                   Regiones
                   <ChevronDown className={`w-3 h-3 opacity-60 transition-transform duration-200 ${regionsMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
@@ -241,18 +220,12 @@ const Navbar: React.FC = () => {
               </div>
 
               {navigationAfterRegions.map((item) => {
-                const Icon = item.icon
                 return (
                   <Link
                     key={item.name}
                     to={item.href}
                     className={getNavLinkClass(item.href)}
                   >
-                    {Icon && (
-                      <span className="nav-link__icon">
-                        <Icon className="w-4 h-4" />
-                      </span>
-                    )}
                     {item.name}
                   </Link>
                 )
@@ -323,16 +296,44 @@ const Navbar: React.FC = () => {
                 <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${rankingAccordionOpen ? 'rotate-180' : ''}`} />
               </button>
               {rankingAccordionOpen && (
-                <div className="ml-6 mt-1 space-y-0.5">
-                  {megamenuItems.map(({ label, to }) => (
-                    <Link
-                      key={to}
-                      to={to}
-                      className={mobileSubLinkClass}
-                      onClick={closeMobileMenu}
-                    >
-                      {label}
-                    </Link>
+                <div className="mt-1 space-y-3 pb-2 pl-9 pr-1">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {[
+                      { to: '/ranking/resumen', label: 'Resumen' },
+                      { to: '/ranking/general', label: 'Ranking general' },
+                    ].map(({ to, label }) => (
+                      <Link
+                        key={to}
+                        to={to}
+                        onClick={closeMobileMenu}
+                        className={`flex min-h-[44px] items-center justify-center rounded-xl text-sm font-semibold ${
+                          isOverHero ? 'bg-white/10 text-white' : 'bg-surface-muted text-content'
+                        }`}
+                      >
+                        {label}
+                      </Link>
+                    ))}
+                  </div>
+                  {(['beach', 'grass', 'all'] as const).map((surface) => (
+                    <div key={surface}>
+                      <p className={`mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider ${isOverHero ? 'text-slate-400' : 'text-content-subtle'}`}>
+                        {surface === 'beach' && <IconBeach className="h-3.5 w-3.5 text-playa" />}
+                        {surface === 'grass' && <IconGrass className="h-3.5 w-3.5 text-cesped" />}
+                        {surface === 'beach' ? 'Playa' : surface === 'grass' ? 'Césped' : 'Ambas superficies'}
+                      </p>
+                      <div className="grid grid-cols-4 gap-1">
+                        {CATEGORY_AXES.filter((c) => !(surface === 'all' && c === 'all')).map((c) => (
+                          <Link
+                            key={c}
+                            to={rankingPath(RANKING_SLUG_MATRIX[surface][c])}
+                            onClick={closeMobileMenu}
+                            className={`${mobileSubLinkClass} justify-center !px-1 text-center text-[0.8125rem]`}
+                          >
+                            {c === 'all' ? 'Todas' : CATEGORY_AXIS_LABEL[c]}
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
