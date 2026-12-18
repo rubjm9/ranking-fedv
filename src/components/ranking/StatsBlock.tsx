@@ -28,8 +28,10 @@ const StatsBlock: React.FC<StatsBlockProps> = ({
 }) => {
   const textoSobreLogo = useLogoAsBackground && !!logo
 
+  // min-w y snap-start: en móvil las tarjetas van en una tira deslizable
+  // (ver RankingSummaryView y RankingPageNew); desde `sm` no tienen efecto.
   return (
-    <div className="relative group h-full flex flex-col">
+    <div className="relative group h-full flex flex-col min-w-[11.5rem] snap-start sm:min-w-0">
       <div className="bg-surface rounded-lg border border-line shadow-sm relative overflow-hidden h-full flex flex-col">
         {useLogoAsBackground && logo && (
           <div

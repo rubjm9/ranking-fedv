@@ -6,11 +6,31 @@ import RankingSummarySkeleton from '@/components/ui/RankingSummarySkeleton'
 import { formatPoints } from '@/utils/rankingCalculations'
 
 interface HighlightStats {
-  bestGlobalTeam?: { team_name?: string; global_points?: number; logo?: string | null }
-  mostPointsGained?: { team_name?: string; points_gained?: number; logo?: string | null }
-  biggestRise?: { team_name?: string; positions_gained?: number; logo?: string | null }
-  bestFilial?: { team_name?: string; global_points?: number; logo?: string | null } | null
-  bestHistorical?: { team_name?: string; historical_points?: number; logo?: string | null }
+  bestGlobalTeam?: {
+    team_name?: string
+    global_points?: number
+    logo?: string | null
+  }
+  mostPointsGained?: {
+    team_name?: string
+    points_gained?: number
+    logo?: string | null
+  }
+  biggestRise?: {
+    team_name?: string
+    positions_gained?: number
+    logo?: string | null
+  }
+  bestFilial?: {
+    team_name?: string
+    global_points?: number
+    logo?: string | null
+  } | null
+  bestHistorical?: {
+    team_name?: string
+    historical_points?: number
+    logo?: string | null
+  }
   totalTeams: number
 }
 
@@ -50,7 +70,7 @@ const RankingSummaryView: React.FC<RankingSummaryViewProps> = ({
   return (
     <div className="space-y-8">
       {highlightStats && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 pt-4 items-stretch">
+        <div className="-mx-4 flex snap-x items-stretch gap-3 overflow-x-auto px-4 pb-1 scrollbar-none sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 xl:grid-cols-6">
           <StatsBlock
             title="Mejor global"
             value={highlightStats.bestGlobalTeam?.team_name || 'N/A'}
@@ -115,62 +135,72 @@ const RankingSummaryView: React.FC<RankingSummaryViewProps> = ({
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        <SummaryCard
-          title="Playa Mixto"
-          data={beachMixedData || []}
-          category="beach_mixed"
-          onViewFull={onViewFullCategory}
-          getRankIcon={getRankIcon}
-          getChangeIcon={getChangeIcon}
-          getChangeText={getChangeText}
-        />
-        <SummaryCard
-          title="Playa Women"
-          data={beachWomenData || []}
-          category="beach_women"
-          onViewFull={onViewFullCategory}
-          getRankIcon={getRankIcon}
-          getChangeIcon={getChangeIcon}
-          getChangeText={getChangeText}
-        />
-        <SummaryCard
-          title="Playa Open"
-          data={beachOpenData || []}
-          category="beach_open"
-          onViewFull={onViewFullCategory}
-          getRankIcon={getRankIcon}
-          getChangeIcon={getChangeIcon}
-          getChangeText={getChangeText}
-        />
-        <SummaryCard
-          title="Césped Mixto"
-          data={grassMixedData || []}
-          category="grass_mixed"
-          onViewFull={onViewFullCategory}
-          getRankIcon={getRankIcon}
-          getChangeIcon={getChangeIcon}
-          getChangeText={getChangeText}
-        />
-        <SummaryCard
-          title="Césped Women"
-          data={grassWomenData || []}
-          category="grass_women"
-          onViewFull={onViewFullCategory}
-          getRankIcon={getRankIcon}
-          getChangeIcon={getChangeIcon}
-          getChangeText={getChangeText}
-        />
-        <SummaryCard
-          title="Césped Open"
-          data={grassOpenData || []}
-          category="grass_open"
-          onViewFull={onViewFullCategory}
-          getRankIcon={getRankIcon}
-          getChangeIcon={getChangeIcon}
-          getChangeText={getChangeText}
-        />
-      </div>
+      <section aria-labelledby="summary-modalities">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p className="eyebrow">Top 5 por modalidad</p>
+            <h2 id="summary-modalities" className="mt-1 font-display text-xl font-bold tracking-tight text-content">
+              Así va cada ranking
+            </h2>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 lg:gap-5">
+          <SummaryCard
+            title="Playa Mixto"
+            data={beachMixedData || []}
+            category="beach_mixed"
+            onViewFull={onViewFullCategory}
+            getRankIcon={getRankIcon}
+            getChangeIcon={getChangeIcon}
+            getChangeText={getChangeText}
+          />
+          <SummaryCard
+            title="Playa Women"
+            data={beachWomenData || []}
+            category="beach_women"
+            onViewFull={onViewFullCategory}
+            getRankIcon={getRankIcon}
+            getChangeIcon={getChangeIcon}
+            getChangeText={getChangeText}
+          />
+          <SummaryCard
+            title="Playa Open"
+            data={beachOpenData || []}
+            category="beach_open"
+            onViewFull={onViewFullCategory}
+            getRankIcon={getRankIcon}
+            getChangeIcon={getChangeIcon}
+            getChangeText={getChangeText}
+          />
+          <SummaryCard
+            title="Césped Mixto"
+            data={grassMixedData || []}
+            category="grass_mixed"
+            onViewFull={onViewFullCategory}
+            getRankIcon={getRankIcon}
+            getChangeIcon={getChangeIcon}
+            getChangeText={getChangeText}
+          />
+          <SummaryCard
+            title="Césped Women"
+            data={grassWomenData || []}
+            category="grass_women"
+            onViewFull={onViewFullCategory}
+            getRankIcon={getRankIcon}
+            getChangeIcon={getChangeIcon}
+            getChangeText={getChangeText}
+          />
+          <SummaryCard
+            title="Césped Open"
+            data={grassOpenData || []}
+            category="grass_open"
+            onViewFull={onViewFullCategory}
+            getRankIcon={getRankIcon}
+            getChangeIcon={getChangeIcon}
+            getChangeText={getChangeText}
+          />
+        </div>
+      </section>
     </div>
   )
 }

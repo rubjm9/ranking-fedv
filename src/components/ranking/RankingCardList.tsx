@@ -7,15 +7,18 @@ import TotalBreakdown from '@/components/ranking/TotalBreakdown'
 import { cn } from '@/utils/cn'
 import { formatPoints } from '@/utils/rankingCalculations'
 import { getTeamCityLabel } from '@/utils/teamNames'
+import { formatSeason } from '@/utils/format'
+import { PositionMark } from '@/components/ui/Badges'
+import ChangeIndicator from '@/components/ranking/ChangeIndicator'
 
 interface RankingCardListProps {
   teams: any[]
   seasons: string[]
   /** Puntos de un equipo en una temporada concreta. */
   getSeasonPoints: (team: any, season: string) => number
-  getRankIcon: (position: number) => React.ReactNode
-  getChangeIcon: (change: number) => React.ReactNode
-  getChangeText: (change: number) => string
+  getRankIcon?: (position: number) => React.ReactNode
+  getChangeIcon?: (change: number) => React.ReactNode
+  getChangeText?: (change: number) => string
   /** En histórico no se muestran los coeficientes por temporada. */
   showCoefficients?: boolean
   showTeamsCount?: boolean
@@ -29,11 +32,6 @@ interface RankingCardListProps {
 
 const COEFFICIENTS = [1.0, 0.8, 0.5, 0.2]
 
-const formatSeason = (season: string) => {
-  const [from, to] = season.split('-')
-  return `${from}/${to}`
-}
-
 /**
  * Vista de tarjetas del ranking para móvil.
  *
@@ -46,9 +44,6 @@ const RankingCardList: React.FC<RankingCardListProps> = ({
   teams,
   seasons,
   getSeasonPoints,
-  getRankIcon,
-  getChangeIcon,
-  getChangeText,
   showCoefficients = true,
   showTeamsCount = false,
   modalities = [],
@@ -66,10 +61,10 @@ const RankingCardList: React.FC<RankingCardListProps> = ({
         const cityLabel = getTeamCityLabel(team)
 
         return (
-          <li key={team.team_id} className="bg-surface">
-            <div className="flex items-center gap-3 px-4 py-3">
+          <li key={team.team_id} data-row className={cn('bg-surface', isOpen && 'bg-surface-muted/50')}>
+            <div className="flex items-center gap-3 py-3 pl-3 pr-1.5 sm:px-4">
               <div className="flex w-9 shrink-0 items-center justify-center">
-                {getRankIcon(index + 1)}
+                <PositionMark position={index + 1} />
               </div>
 
               <TeamLogo name={team.team_name} logo={team.logo} size="sm" />
@@ -77,24 +72,13 @@ const RankingCardList: React.FC<RankingCardListProps> = ({
               <div className="min-w-0 flex-1">
                 <RankingTeamLink
                   team={team}
-                  className="block truncate text-sm font-medium text-content hover:text-link transition-colors"
+                  className="block truncate text-[0.9375rem] font-semibold text-content hover:text-link transition-colors"
                 >
                   {team.team_name}
                 </RankingTeamLink>
                 <div className="flex items-center gap-2 text-xs text-content-subtle">
                   {cityLabel && <span className="truncate">{cityLabel}</span>}
-                  <span className="flex items-center gap-0.5">
-                    {getChangeIcon(change)}
-                    <span
-                      className={cn(
-                        'font-medium',
-                        change > 0 && 'text-green-600 dark:text-green-300',
-                        change < 0 && 'text-red-600 dark:text-red-300'
-                      )}
-                    >
-                      {getChangeText(change)}
-                    </span>
-                  </span>
+                  <ChangeIndicator change={change} className="py-0" />
                 </div>
                 {showTeamsCount && team.teams_count > 1 && (
                   <div className="text-xs text-link">{team.teams_count} equipos</div>
@@ -109,9 +93,9 @@ const RankingCardList: React.FC<RankingCardListProps> = ({
                   getSeasonPoints={(season) => getSeasonPoints(team, season)}
                   total={team.total_points || 0}
                   weighted={weighted}
-                  className="font-display text-base"
+                  className="num font-display text-base font-bold text-content"
                 />
-                <div className="text-[11px] uppercase tracking-wide text-content-subtle">pts</div>
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-content-subtle">pts</div>
               </div>
 
               {seasons.length > 0 && (
@@ -123,22 +107,23 @@ const RankingCardList: React.FC<RankingCardListProps> = ({
                   aria-label={`Desglose por temporada de ${team.team_name}`}
                   className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg touch-manipulation text-content-subtle transition-colors hover:bg-surface-muted hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                 >
-                  <ChevronDown
-                    className={cn('h-4 w-4 transition-transform duration-200', isOpen && 'rotate-180')}
-                  />
+                  <ChevronDown className={cn('h-4 w-4 transition-transform duration-200', isOpen && 'rotate-180')} />
                 </button>
               )}
             </div>
 
             {isOpen && (
-              <dl id={panelId} className="divide-y divide-line/60 bg-surface-muted px-4 py-1">
+              <dl
+                id={panelId}
+                className="mx-3 mb-3 animate-slide-up divide-y divide-line/60 rounded-xl bg-surface px-3 py-1 ring-1 ring-inset ring-line/70 sm:mx-4"
+              >
                 {seasons.map((season, seasonIndex) => (
                   <div key={season} className="flex items-center justify-between gap-3 py-1">
-                    <dt className="text-xs text-content-muted">
+                    <dt className="num flex items-center gap-1.5 py-1 text-xs font-medium text-content-muted">
                       {formatSeason(season)}
                       {showCoefficients && (
-                        <span className="ml-1 text-content-subtle">
-                          ×{COEFFICIENTS[seasonIndex] ?? 0}
+                        <span className="rounded bg-surface-muted px-1 py-px text-[0.6875rem] font-semibold text-content-subtle">
+                          ×{String(COEFFICIENTS[seasonIndex] ?? 0).replace('.', ',')}
                         </span>
                       )}
                     </dt>

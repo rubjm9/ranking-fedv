@@ -43,6 +43,19 @@ describe('formatInteger', () => {
     expect(formatInteger(1000.6)).toBe('1.001')
     expect(formatInteger(1000.4)).toBe('1.000')
   })
+
+  it('agrupa también los números de cuatro cifras y los muy grandes', () => {
+    expect(formatInteger(1000)).toBe('1.000')
+    expect(formatInteger(999)).toBe('999')
+    expect(formatInteger(1234567)).toBe('1.234.567')
+  })
+})
+
+describe('agrupado de millares en formatPoints', () => {
+  it('agrupa con punto y deja la coma decimal', () => {
+    expect(formatPoints(1234.5)).toBe('1.234,50')
+    expect(formatPoints(-1234.5)).toBe('-1.234,50')
+  })
 })
 
 describe('formatCoefficient', () => {

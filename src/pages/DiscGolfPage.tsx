@@ -15,15 +15,24 @@ const DiscGolfPage: React.FC = () => {
         subtitle="Espacio reservado para los clubes y el ranking de la modalidad de disc golf en el Ranking FEDV."
       />
 
-      <div className="card">
-        <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
-          <div className="mb-4 p-4 bg-brand-subtle rounded-2xl">
-            <Disc3 className="h-8 w-8 text-primary-400" aria-hidden />
+      {/* «Próximamente» con presencia: un disco en órbita en lugar de un
+          icono suelto en una tarjeta vacía. */}
+      <div className="relative overflow-hidden rounded-card border border-line/70 bg-surface shadow-raised">
+        <div
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgb(var(--color-brand-subtle))_0%,transparent_65%)]"
+          aria-hidden
+        />
+        <div className="relative flex flex-col items-center justify-center px-6 py-16 text-center sm:py-20">
+          <div className="relative mb-8 flex h-28 w-28 items-center justify-center" aria-hidden>
+            <span className="absolute inset-0 rounded-full border border-dashed border-primary-400/40 motion-safe:animate-[spin_24s_linear_infinite]" />
+            <span className="absolute inset-3 rounded-full border border-primary-400/25" />
+            <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary-600 text-white shadow-lifted dark:bg-primary-500">
+              <Disc3 className="h-8 w-8" />
+            </span>
           </div>
-          <h2 className="font-display text-xl font-semibold text-content mb-2">
-            Próximamente
-          </h2>
-          <p className="text-content-muted max-w-lg mb-8">
+          <p className="eyebrow mb-2 text-accent-600 dark:text-accent-400">En preparación</p>
+          <h2 className="mb-3 font-display text-display-sm font-bold text-content">Próximamente</h2>
+          <p className="mb-8 max-w-lg text-content-muted">
             Pronto estarán disponibles aquí los resultados de los campeonatos de España de
             disc golf. Mientras tanto, puedes consultar el ranking de Ultimate Frisbee.
           </p>

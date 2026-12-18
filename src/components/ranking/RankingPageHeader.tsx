@@ -1,7 +1,8 @@
 import React, { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Info } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import PageHeroShell from '@/components/layout/PageHeroShell'
+import { formatSeason } from '@/utils/format'
 
 interface RankingPageHeaderProps {
   title?: string
@@ -10,7 +11,7 @@ interface RankingPageHeaderProps {
   actions?: ReactNode
 }
 
-/** Estilo del H1: «Ranking» (y «combinado») en blanco; modalidad o FEDV en accent. */
+/** Estilo del H1: «Ranking» (y «combinado») en blanco; modalidad o FEDV en acento. */
 const renderHeroTitle = (title: string) => {
   if (title.includes('FEDV')) {
     const [before, ...after] = title.split('FEDV')
@@ -23,7 +24,6 @@ const renderHeroTitle = (title: string) => {
     )
   }
 
-  // «Ranking combinado Playa» → Ranking combinado en blanco, modalidad en naranja
   const combinedMatch = title.match(/^(Ranking combinado)\s+(.+)$/i)
   if (combinedMatch) {
     return (
@@ -52,41 +52,40 @@ const RankingPageHeader: React.FC<RankingPageHeaderProps> = ({
   actions,
 }) => {
   return (
-    <div className="mb-6">
-      <PageHeroShell className="mb-0">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="font-display text-2xl font-bold tracking-tight text-white md:text-3xl">
-              {renderHeroTitle(title)}
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm text-content-subtle md:text-base">
-              Clasificación oficial de equipos de ultimate frisbee en España
-            </p>
-          </div>
-          {(actions || (season && !isLoadingSeason)) && (
-            <div className="flex shrink-0 flex-wrap items-center gap-2 self-start">
-              {season && !isLoadingSeason && (
-                <span className="inline-flex items-center rounded-full border border-primary-600/30 bg-primary-600/20 px-3 py-1 text-sm font-semibold text-primary-300">
-                  Temporada {season}
-                </span>
-              )}
-              {actions}
-            </div>
-          )}
-        </div>
-      </PageHeroShell>
-      <div className="mx-auto mt-4 max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex items-start gap-2 rounded-xl border border-line bg-surface-muted p-3 text-sm text-content-muted">
-          <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-link" />
-          <p>
-            Los puntos se calculan según la metodología oficial FEDV.{' '}
-            <Link to="/como-funciona" className="font-medium text-link hover:text-brand-strong">
-              Ver metodología
+    <PageHeroShell className="mb-0 sm:mb-0" innerClassName="pb-24 sm:pb-28">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="eyebrow mb-3 flex items-center gap-2 text-accent-300" data-hero-item>
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent-400 opacity-60 motion-reduce:hidden" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-accent-400" />
+            </span>
+            {season && !isLoadingSeason ? `Temporada ${formatSeason(season)}` : 'Clasificación oficial'}
+          </p>
+          <h1 className="font-display text-display-md font-bold text-white" data-hero-item>
+            {renderHeroTitle(title)}
+          </h1>
+          <p
+            className="mt-3 max-w-2xl text-[0.9375rem] leading-relaxed text-slate-300 md:text-[1.0625rem]"
+            data-hero-item
+          >
+            Clasificación oficial de equipos de ultimate frisbee en España.{' '}
+            <Link
+              to="/como-funciona"
+              className="group inline-flex items-center gap-1 font-medium text-white underline decoration-white/30 underline-offset-4 transition-colors hover:decoration-accent-400"
+            >
+              Cómo se calculan los puntos
+              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
             </Link>
           </p>
         </div>
+        {actions && (
+          <div className="flex shrink-0 items-center gap-2 self-start sm:self-end" data-hero-item>
+            {actions}
+          </div>
+        )}
       </div>
-    </div>
+    </PageHeroShell>
   )
 }
 

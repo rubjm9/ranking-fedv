@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
+import React from 'react'
+import { cn } from '@/utils/cn'
 
 interface RankingOnboardingStepProps {
   step: number
@@ -9,61 +9,34 @@ interface RankingOnboardingStepProps {
   className?: string
 }
 
-const RankingOnboardingStep: React.FC<RankingOnboardingStepProps> = ({
-  step,
-  title,
-  icon,
-  children,
-  className = '',
-}) => {
-  const stepRef = useRef<HTMLDivElement | null>(null)
-  const [visible, setVisible] = useState(false)
-  const prefersReducedMotion = usePrefersReducedMotion()
-
-  useEffect(() => {
-    if (prefersReducedMotion) {
-      setVisible(true)
-      return
-    }
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setVisible(true)
-          observer.disconnect()
-        }
-      },
-      { threshold: 0.15 }
-    )
-
-    if (stepRef.current) {
-      observer.observe(stepRef.current)
-    }
-
-    return () => observer.disconnect()
-  }, [prefersReducedMotion])
-
-  return (
+/**
+ * Paso del recorrido "¿Cómo funciona el ranking?". La entrada al hacer scroll
+ * la gestiona useAutoReveal (data-reveal), que ya respeta el movimiento reducido.
+ */
+const RankingOnboardingStep: React.FC<RankingOnboardingStepProps> = ({ step, title, icon, children, className }) => (
+  <div data-reveal className={cn('relative sm:pl-14', className)}>
     <div
-      ref={stepRef}
-      className={`relative pl-10 transition-all duration-500 ${
-        visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
-      } ${className}`}
+      className="absolute left-0 top-6 hidden h-10 w-10 items-center justify-center rounded-full bg-surface font-display text-sm font-bold text-link shadow-raised ring-1 ring-line sm:flex"
+      aria-hidden="true"
     >
-      <div className="absolute left-0 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-primary-600 text-sm font-bold text-white shadow-sm ring-4 ring-surface-muted">
-        {step}
-      </div>
-      <div className="rounded-2xl border border-line bg-surface p-6 shadow-sm transition-shadow duration-300 hover:shadow-md">
-        <div className="mb-3 flex items-center gap-2">
-          <div className="rounded-full bg-brand-subtle p-2 text-link" aria-hidden>
-            {icon}
-          </div>
-          <h3 className="text-2xl font-bold text-content">{title}</h3>
-        </div>
-        {children}
-      </div>
+      <span className="num">{String(step).padStart(2, '0')}</span>
     </div>
-  )
-}
+    <article className="rounded-card border border-line/70 bg-surface p-5 shadow-raised sm:p-7">
+      <header className="mb-4 flex items-center gap-3">
+        <span
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-subtle text-link"
+          aria-hidden
+        >
+          {icon}
+        </span>
+        <div>
+          <p className="eyebrow">Paso {step} de 5</p>
+          <h3 className="font-display text-xl font-bold tracking-tight text-content sm:text-2xl">{title}</h3>
+        </div>
+      </header>
+      {children}
+    </article>
+  </div>
+)
 
 export default RankingOnboardingStep

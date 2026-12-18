@@ -61,7 +61,7 @@ const StickyHeader: React.FC<StickyHeaderProps> = ({
               <div className="flex items-center gap-4 text-xs text-content-muted">
                 {globalPosition && (
                   <span>
-                    Ranking global: <strong className="text-content">#{globalPosition}</strong>
+                    Ranking global: <strong className="text-content">{globalPosition}º</strong>
                   </span>
                 )}
                 <span>

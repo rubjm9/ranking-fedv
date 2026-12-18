@@ -35,15 +35,15 @@ export const MODALITY_ITEMS = [
 ] as const
 
 export const getCoefficientColor = (coef: number) => {
-  if (coef >= 1.15) return 'bg-emerald-100 text-emerald-800'
-  if (coef >= 1.0) return 'bg-primary-100 text-primary-800'
-  if (coef >= 0.9) return 'bg-amber-100 text-amber-800'
-  return 'bg-red-100 text-red-700'
+  if (coef >= 1.15) return 'bg-success-subtle text-success'
+  if (coef >= 1.0) return 'bg-brand-subtle text-brand-strong'
+  if (coef >= 0.9) return 'bg-warning-subtle text-warning'
+  return 'bg-danger-subtle text-danger'
 }
 
 export const getCoefficientStyle = (coef: number) => {
-  if (coef >= 1.15) return { label: 'Alta competitividad', badge: 'badge-success', bar: 'bg-emerald-500' }
+  if (coef >= 1.15) return { label: 'Alta competitividad', badge: 'badge-success', bar: 'bg-success' }
   if (coef >= 1.0) return { label: 'Competitividad media', badge: 'badge-primary', bar: 'bg-primary-500' }
-  if (coef >= 0.9) return { label: 'Competitividad baja', badge: 'badge-warning', bar: 'bg-amber-500' }
-  return { label: 'Competitividad muy baja', badge: 'badge-error', bar: 'bg-red-500' }
+  if (coef >= 0.9) return { label: 'Competitividad baja', badge: 'badge-warning', bar: 'bg-warning' }
+  return { label: 'Competitividad muy baja', badge: 'badge-error', bar: 'bg-danger' }
 }

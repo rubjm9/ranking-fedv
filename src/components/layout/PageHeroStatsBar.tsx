@@ -1,6 +1,7 @@
 import React, { ReactNode } from 'react'
 import { LucideIcon } from 'lucide-react'
 import { formatInteger, formatPoints } from '@/utils/rankingCalculations'
+import CountUp from '@/components/ui/CountUp'
 
 export interface HeroStatItem {
   icon: LucideIcon
@@ -46,20 +47,30 @@ const PageHeroStatsBar: React.FC<PageHeroStatsBarProps> = ({
         return (
           <div key={item.label} role="listitem" className="hero-stats-bar__item">
             <div className="hero-stats-bar__icon-wrap">
-              <Icon className="hero-stats-bar__icon" strokeWidth={1.5} />
+              <Icon className="hero-stats-bar__icon" strokeWidth={2} />
+              <span className="hero-stats-bar__label">{item.label}</span>
             </div>
             <div className="min-w-0">
               {isLoading ? (
-                <div className="space-y-1.5">
-                  <div className="hero-stats-bar__skeleton-value" />
-                  <div className="hero-stats-bar__skeleton-label" />
-                </div>
+                <div className="hero-stats-bar__skeleton-value" />
               ) : (
                 <>
                   <p className="hero-stats-bar__value">
-                    {item.raw ? item.value : formatStatDisplayValue(item.value)}
+                    {!item.raw && typeof item.value === 'number' && Number.isFinite(item.value) ? (
+                      <CountUp
+                        value={item.value}
+                        format={(n) => {
+                          const v = item.value as number
+                          const decimals = Math.abs(v % 1) > 1e-9
+                          return String(formatStatDisplayValue(decimals ? Math.round(n * 10) / 10 : Math.round(n)))
+                        }}
+                      />
+                    ) : item.raw ? (
+                      item.value
+                    ) : (
+                      formatStatDisplayValue(item.value)
+                    )}
                   </p>
-                  <p className="hero-stats-bar__label">{item.label}</p>
                 </>
               )}
             </div>
