@@ -41,13 +41,27 @@ const loadLatestSeasonRankings = async (
     const { data: rankings, error } = await supabase
       .from('team_season_rankings')
       .select(
-        'team_id, season, global_rank, global_points, beach_mixed_rank, beach_mixed_points, beach_open_rank, beach_open_points, beach_women_rank, beach_women_points, grass_mixed_rank, grass_mixed_points, grass_open_rank, grass_open_points, grass_women_rank, grass_women_points'
+        'team_id, season, subupdate_1_global_rank, subupdate_1_global_points, subupdate_2_global_rank, subupdate_2_global_points, subupdate_3_global_rank, subupdate_3_global_points, subupdate_4_global_rank, subupdate_4_global_points, beach_mixed_rank, beach_mixed_points, beach_open_rank, beach_open_points, beach_women_rank, beach_women_points, grass_mixed_rank, grass_mixed_points, grass_open_rank, grass_open_points, grass_women_rank, grass_women_points'
       )
       .eq('season', latestSeason)
 
     if (error) throw error
-    for (const row of (rankings ?? []) as TeamSeasonRankingRow[]) {
-      byTeamId.set(row.team_id, row)
+    const rows = (rankings ?? []) as unknown as Array<Record<string, unknown>>
+
+    // La tabla no tiene global_rank/global_points: el general vive en
+    // subupdate_N_global_*. Se usa la subtemporada más avanzada con datos,
+    // igual que el frontend (teamSeasonRankingsService).
+    const subupdate =
+      [4, 3, 2, 1].find((n) => rows.some((row) => row[`subupdate_${n}_global_rank`] != null)) ?? null
+
+    for (const row of rows) {
+      const globalRank = subupdate ? (row[`subupdate_${subupdate}_global_rank`] as number | null) : null
+      const globalPoints = subupdate ? (row[`subupdate_${subupdate}_global_points`] as number | null) : null
+      byTeamId.set(row.team_id as string, {
+        ...row,
+        global_rank: globalRank ?? null,
+        global_points: globalPoints ?? null,
+      } as unknown as TeamSeasonRankingRow)
     }
     return { byTeamId, latestSeason }
   } catch (error) {

@@ -35,6 +35,9 @@ const MODALITY_ROWS = [
   { label: 'Césped women', rankKey: 'grass_women_rank', pointsKey: 'grass_women_points' },
 ] as const
 
+/** Clasificación completa en el prerender (el ranking tiene decenas de equipos, no miles). */
+export const RANKING_PRERENDER_LIMIT = 500
+
 export const getRankingItems = (
   surface: string,
   ctx: SeoBuildContext,
@@ -299,9 +302,7 @@ export const buildRankingStaticBody = (surface: string, title: string, ctx: SeoB
     ].join('\n')
   }
 
-  const isAggregate = RANKING_SURFACE_DB[surface] === 'aggregate'
-  const limit = isAggregate ? 10 : 20
-  const items = getRankingItems(surface, ctx, limit)
+  const items = getRankingItems(surface, ctx, RANKING_PRERENDER_LIMIT)
   return buildRankingTableBody(title, items, ctx.siteUrl)
 }
 
