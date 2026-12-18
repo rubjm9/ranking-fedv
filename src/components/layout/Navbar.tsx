@@ -340,7 +340,7 @@ const Navbar: React.FC = () => {
                   ))}
                   <div>
                     <p className={`mb-1 text-xs font-semibold uppercase tracking-wider ${isOverHero ? 'text-slate-500' : 'text-content-subtle'}`}>
-                      Combinados <span className="font-normal normal-case tracking-normal">· informativo</span>
+                      Rankings combinados
                     </p>
                     <div className="flex flex-wrap gap-1.5">
                       {RANKING_COMBINED.map((item) => (

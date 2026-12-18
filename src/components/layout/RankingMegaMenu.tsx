@@ -103,8 +103,7 @@ const RankingMegaMenu: React.FC<RankingMegaMenuProps> = ({ onClose }) => {
 
         {/* Rankings combinados: informativos */}
         <div className="border-l border-line/60 bg-surface-muted/60 p-4">
-          <p className="eyebrow px-1">Combinados</p>
-          <p className="mb-2 px-1 text-xs text-content-subtle">A modo informativo</p>
+          <p className="eyebrow mb-2 px-1">Rankings combinados</p>
           <ul className="space-y-0.5">
             {RANKING_COMBINED.map((item) => {
               const active = current === item.slug
