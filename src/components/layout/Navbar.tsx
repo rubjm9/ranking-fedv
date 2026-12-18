@@ -6,7 +6,7 @@ import { Menu, X, Trophy, UsersRound, MapPin, Calendar, Settings, Home, ChevronD
 import RankingMegaMenu from './RankingMegaMenu'
 import BrandMark from './BrandMark'
 import { IconBeach, IconGrass } from '@/components/ui/SurfaceIcons'
-import { CATEGORY_AXES, CATEGORY_AXIS_LABEL, RANKING_SLUG_MATRIX, rankingPath } from '@/constants/rankingNav'
+import { CATEGORY_AXIS_LABEL, RANKING_COMBINED, RANKING_GLOBAL, RANKING_MAIN, rankingPath } from '@/constants/rankingNav'
 import RegionsMenu from './RegionsMenu'
 import ThemeToggle from './ThemeToggle'
 import { buildRegionPublicSlugById, getRegionPublicUrl, regionsService } from '@/services/apiService'
@@ -299,8 +299,8 @@ const Navbar: React.FC = () => {
                 <div className="mt-1 space-y-3 pb-2 pl-9 pr-1">
                   <div className="grid grid-cols-2 gap-1.5">
                     {[
+                      { to: rankingPath(RANKING_GLOBAL.slug), label: RANKING_GLOBAL.label },
                       { to: '/ranking/resumen', label: 'Resumen' },
-                      { to: '/ranking/general', label: 'Ranking general' },
                     ].map(({ to, label }) => (
                       <Link
                         key={to}
@@ -314,27 +314,51 @@ const Navbar: React.FC = () => {
                       </Link>
                     ))}
                   </div>
-                  {(['beach', 'grass', 'all'] as const).map((surface) => (
-                    <div key={surface}>
+                  {RANKING_MAIN.map((group) => (
+                    <div key={group.surface}>
                       <p className={`mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider ${isOverHero ? 'text-slate-400' : 'text-content-subtle'}`}>
-                        {surface === 'beach' && <IconBeach className="h-3.5 w-3.5 text-playa" />}
-                        {surface === 'grass' && <IconGrass className="h-3.5 w-3.5 text-cesped" />}
-                        {surface === 'beach' ? 'Playa' : surface === 'grass' ? 'Césped' : 'Ambas superficies'}
+                        {group.surface === 'beach' ? (
+                          <IconBeach className="h-3.5 w-3.5 text-playa" />
+                        ) : (
+                          <IconGrass className="h-3.5 w-3.5 text-cesped" />
+                        )}
+                        {group.label}
                       </p>
-                      <div className="grid grid-cols-4 gap-1">
-                        {CATEGORY_AXES.filter((c) => !(surface === 'all' && c === 'all')).map((c) => (
+                      <div className="grid grid-cols-3 gap-1">
+                        {group.items.map((item) => (
                           <Link
-                            key={c}
-                            to={rankingPath(RANKING_SLUG_MATRIX[surface][c])}
+                            key={item.slug}
+                            to={rankingPath(item.slug)}
                             onClick={closeMobileMenu}
-                            className={`${mobileSubLinkClass} justify-center !px-1 text-center text-[0.8125rem]`}
+                            className={`${mobileSubLinkClass} justify-center !px-1 text-center text-[0.8125rem] font-medium`}
                           >
-                            {c === 'all' ? 'Todas' : CATEGORY_AXIS_LABEL[c]}
+                            {CATEGORY_AXIS_LABEL[item.category]}
                           </Link>
                         ))}
                       </div>
                     </div>
                   ))}
+                  <div>
+                    <p className={`mb-1 text-xs font-semibold uppercase tracking-wider ${isOverHero ? 'text-slate-500' : 'text-content-subtle'}`}>
+                      Combinados <span className="font-normal normal-case tracking-normal">· informativo</span>
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {RANKING_COMBINED.map((item) => (
+                        <Link
+                          key={item.slug}
+                          to={rankingPath(item.slug)}
+                          onClick={closeMobileMenu}
+                          className={`inline-flex min-h-[44px] items-center rounded-full px-3.5 text-[0.8125rem] ring-1 ring-inset ${
+                            isOverHero
+                              ? 'text-slate-400 ring-white/15 hover:text-white'
+                              : 'text-content-subtle ring-line hover:text-content'
+                          }`}
+                        >
+                          {item.label}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

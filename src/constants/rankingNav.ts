@@ -50,3 +50,37 @@ export const rankingShortLabel = (surface: SurfaceAxis, category: CategoryAxis):
 }
 
 export const rankingPath = (slug: string) => `/ranking/${slug}`
+
+/** Los seis rankings reales (superficie × categoría), agrupados por superficie. */
+export const RANKING_MAIN: {
+  surface: Exclude<SurfaceAxis, 'all'>
+  label: string
+  items: { slug: string; category: Exclude<CategoryAxis, 'all'>; label: string }[]
+}[] = (['beach', 'grass'] as const).map((surface) => ({
+  surface,
+  label: SURFACE_AXIS_LABEL[surface],
+  items: (['mixed', 'open', 'women'] as const).map((category) => ({
+    slug: RANKING_SLUG_MATRIX[surface][category],
+    category,
+    label: `${SURFACE_AXIS_LABEL[surface]} ${CATEGORY_AXIS_LABEL[category]}`,
+  })),
+}))
+
+/** El ranking que suma las seis modalidades. */
+export const RANKING_GLOBAL = {
+  slug: RANKING_SLUG_MATRIX.all.all,
+  label: 'Ranking global',
+  hint: 'Las seis modalidades sumadas',
+}
+
+/**
+ * Rankings combinados: suman varias modalidades. Son informativos, así que el
+ * menú los muestra con menos peso que los seis principales.
+ */
+export const RANKING_COMBINED: { slug: string; label: string; hint: string }[] = [
+  { slug: RANKING_SLUG_MATRIX.beach.all, label: 'Playa', hint: 'Mixto + Open + Women' },
+  { slug: RANKING_SLUG_MATRIX.grass.all, label: 'Césped', hint: 'Mixto + Open + Women' },
+  { slug: RANKING_SLUG_MATRIX.all.mixed, label: 'Mixto', hint: 'Playa + césped' },
+  { slug: RANKING_SLUG_MATRIX.all.open, label: 'Open', hint: 'Playa + césped' },
+  { slug: RANKING_SLUG_MATRIX.all.women, label: 'Women', hint: 'Playa + césped' },
+]
