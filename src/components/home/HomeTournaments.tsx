@@ -6,6 +6,7 @@ import { ButtonLink } from '@/components/ui/Button'
 import ErrorState from '@/components/ui/ErrorState'
 import { categoryLabel } from '@/constants/labels'
 import type { HomePageTournament } from '@/services/homePageService'
+import { getTournamentPublicUrl } from '@/utils/publicUrls'
 import { cn } from '@/utils/cn'
 
 const parseDate = (iso?: string) => {
@@ -57,7 +58,7 @@ const longDate = (iso?: string) =>
 /** Banner tipo "entrada" con el próximo campeonato. */
 export const NextTournamentTicket: React.FC<{ tournament: HomePageTournament }> = ({ tournament }) => (
   <Link
-    to={`/campeonatos/${tournament.id}`}
+    to={getTournamentPublicUrl(tournament)}
     className="group relative flex flex-col gap-5 overflow-hidden rounded-card border border-line/70 bg-surface p-5 shadow-raised transition-[box-shadow,border-color,transform] duration-300 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lifted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 sm:flex-row sm:items-center sm:p-6"
   >
     {/* Troquel de la entrada */}
@@ -160,7 +161,7 @@ const TournamentList: React.FC<ListProps> = ({ title, tournaments, loading, erro
         {tournaments.map((t) => (
           <li key={t.id}>
             <Link
-              to={`/campeonatos/${t.id}`}
+              to={getTournamentPublicUrl(t)}
               className="group flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-surface-muted/60 focus:outline-none focus-visible:bg-surface-muted"
             >
               <DateBlock iso={t.startDate} tone={variant === 'upcoming' ? 'brand' : 'muted'} />

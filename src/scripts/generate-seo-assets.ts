@@ -34,6 +34,7 @@ import { writeJsonFeeds } from './seo/jsonFeeds'
 import { buildSlugMap, writeSlugMap, writeTournamentRedirects } from './seo/entityRedirects'
 import {
   buildRegionStaticBody,
+  buildResultsByTeamId,
   buildTeamStaticBody,
   buildTournamentStaticBody,
 } from './seo/staticBodies'
@@ -71,6 +72,12 @@ const main = async () => {
 
       entityHtmlCount += await generateStaticPages(template, ctx, seenPaths)
 
+      const resultsByTeamId = buildResultsByTeamId(data.tournaments, data.positionsByTournament)
+      const regionById = new Map(data.regions.map((region) => [region.id, region]))
+      const regionByName = new Map(data.regions.map((region) => [region.name, region]))
+      const regionPathOf = (region: (typeof data.regions)[number] | undefined): string | undefined =>
+        region ? getRegionPublicUrl(region, data.regionSlugById) : undefined
+
       for (const team of data.teams) {
         const publicPath = getTeamPublicUrl(team)
         if (publicPath === '/equipos') {
@@ -86,7 +93,11 @@ const main = async () => {
 
         let staticBody: string | undefined
         try {
-          staticBody = buildTeamStaticBody(team, regionName, ranking, siteUrl)
+          staticBody = buildTeamStaticBody(team, regionName, ranking, siteUrl, {
+            results: resultsByTeamId.get(team.id),
+            regionPath: regionPathOf(team.regionId ? regionById.get(team.regionId) : undefined),
+            regionTeams: team.regionId ? data.teamsByRegionId.get(team.regionId) : undefined,
+          })
         } catch (error) {
           console.warn(`⚠️  Body estático omitido para equipo ${team.name}:`, error)
         }
@@ -134,7 +145,11 @@ const main = async () => {
 
         let staticBody: string | undefined
         try {
-          staticBody = buildRegionStaticBody(region, publicPath, regionTeams, siteUrl)
+          staticBody = buildRegionStaticBody(region, publicPath, regionTeams, siteUrl, {
+            tournaments: data.tournaments
+              .filter((tournament) => unwrapRelation(tournament.region)?.name === region.name)
+              .sort((a, b) => b.year - a.year),
+          })
         } catch (error) {
           console.warn(`⚠️  Body estático omitido para región ${region.name}:`, error)
         }
@@ -192,7 +207,11 @@ const main = async () => {
 
         let staticBody: string | undefined
         try {
-          staticBody = buildTournamentStaticBody(tournament, tournamentSeo, positions, siteUrl)
+          const tournamentRegionName = unwrapRelation(tournament.region)?.name
+          staticBody = buildTournamentStaticBody(tournament, tournamentSeo, positions, siteUrl, {
+            regionPath: regionPathOf(tournamentRegionName ? regionByName.get(tournamentRegionName) : undefined),
+            sameYear: data.tournaments.filter((other) => other.year === tournament.year),
+          })
         } catch (error) {
           console.warn(`⚠️  Body estático omitido para campeonato ${tournament.id}:`, error)
         }

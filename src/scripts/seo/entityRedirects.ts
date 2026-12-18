@@ -5,6 +5,10 @@ import { DIST_DIR } from './html'
 import type { LoadedSeoData, TournamentRow } from './types'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const NUMERIC_ID_RE = /^\d+$/
+
+/** Ids que deben redirigir a su slug: UUID heredados e ids numéricos actuales. */
+const isLegacyId = (id: string): boolean => UUID_RE.test(id) || NUMERIC_ID_RE.test(id)
 
 export type SlugMap = {
   teams: Record<string, string>
@@ -18,11 +22,11 @@ const segmentFromPath = (publicPath: string): string | null => {
 }
 
 const addEntry = (map: Record<string, string>, id: string, slug: string | null | undefined): void => {
-  if (!slug || !UUID_RE.test(id) || slug === id) return
+  if (!slug || !isLegacyId(id) || slug === id) return
   map[id] = slug
 }
 
-/** Mapa UUID→slug para middleware Vercel y tests. Solo entradas con slug distinto del id. */
+/** Mapa id→slug (UUID o numérico) para middleware Vercel y tests. Solo entradas con slug distinto del id. */
 export const buildSlugMap = (data: LoadedSeoData): SlugMap => {
   const map: SlugMap = { teams: {}, regions: {}, tournaments: {} }
 
@@ -48,13 +52,13 @@ export const writeSlugMap = async (map: SlugMap, distDir = DIST_DIR): Promise<vo
   const target = path.join(distDir, 'slug-map.json')
   await writeFile(target, `${JSON.stringify(map)}\n`, 'utf8')
   const total = Object.keys(map.teams).length + Object.keys(map.regions).length + Object.keys(map.tournaments).length
-  console.log(`slug-map.json: ${total} redirecciones UUID→slug en ${target}`)
+  console.log(`slug-map.json: ${total} redirecciones id→slug en ${target}`)
 }
 
 export const buildTournamentRedirectLines = (tournaments: TournamentRow[]): string[] => {
   const lines: string[] = []
   for (const tournament of tournaments) {
-    if (!tournament.slug || !UUID_RE.test(tournament.id)) continue
+    if (!tournament.slug || !isLegacyId(tournament.id)) continue
     const slugPath = getTournamentPublicUrl(tournament)
     lines.push(`/campeonatos/${tournament.id}  ${slugPath}  301`)
   }

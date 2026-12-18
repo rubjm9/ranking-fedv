@@ -13,7 +13,7 @@ import DataTable from '@/components/ui/DataTable'
 import TableSkeleton from '@/components/ui/TableSkeleton'
 import TableColumnFilter from '@/components/ui/TableColumnFilter'
 import TournamentCategoryIcon from '@/components/ui/TournamentCategoryIcon'
-import { tournamentsService } from '@/services/apiService'
+import { tournamentsService, getTournamentPublicUrl } from '@/services/apiService'
 import { supabase } from '@/services/supabaseService'
 import { usePageMeta } from '@/hooks/usePageMeta'
 import { useUrlState, useUrlDebouncedState, useUrlBatch } from '@/hooks/useUrlState'
@@ -249,7 +249,7 @@ const TournamentsPage = () => {
     group.items.push(t)
   })
 
-  const tournamentHref = (id: string) => `/campeonatos/${id}`
+  const tournamentHref = (t: { id: string; slug?: string | null }) => getTournamentPublicUrl(t)
 
   return (
     <PageContainer>
@@ -395,14 +395,14 @@ const TournamentsPage = () => {
                           className="group cursor-pointer transition-colors hover:bg-surface-muted/60 focus-within:bg-brand-subtle/50"
                           onClick={(e) => {
                             if ((e.target as HTMLElement).closest('a')) return
-                            navigate(tournamentHref(tournament.id))
+                            navigate(tournamentHref(tournament))
                           }}
                         >
                           <td className="px-4 py-3.5 sm:px-6">
                             <div className="flex items-center gap-3">
                               {getCombinedIcon(tournament.surface, tournament.category)}
                               <Link
-                                to={tournamentHref(tournament.id)}
+                                to={tournamentHref(tournament)}
                                 className="font-semibold text-content transition-colors group-hover:text-link focus:outline-none focus-visible:underline"
                               >
                                 {tournament.name}
@@ -452,7 +452,7 @@ const TournamentsPage = () => {
                       {group.items.map((tournament) => (
                         <li key={tournament.id}>
                           <Link
-                            to={tournamentHref(tournament.id)}
+                            to={tournamentHref(tournament)}
                             className="flex items-center gap-3 rounded-2xl border border-line/70 bg-surface p-4 shadow-raised transition-colors active:bg-surface-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                           >
                             {getCombinedIcon(tournament.surface, tournament.category)}

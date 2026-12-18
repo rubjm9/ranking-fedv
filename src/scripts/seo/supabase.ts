@@ -41,13 +41,27 @@ const loadLatestSeasonRankings = async (
     const { data: rankings, error } = await supabase
       .from('team_season_rankings')
       .select(
-        'team_id, season, global_rank, global_points, beach_mixed_rank, beach_mixed_points, beach_open_rank, beach_open_points, beach_women_rank, beach_women_points, grass_mixed_rank, grass_mixed_points, grass_open_rank, grass_open_points, grass_women_rank, grass_women_points'
+        'team_id, season, subupdate_1_global_rank, subupdate_1_global_points, subupdate_2_global_rank, subupdate_2_global_points, subupdate_3_global_rank, subupdate_3_global_points, subupdate_4_global_rank, subupdate_4_global_points, beach_mixed_rank, beach_mixed_points, beach_open_rank, beach_open_points, beach_women_rank, beach_women_points, grass_mixed_rank, grass_mixed_points, grass_open_rank, grass_open_points, grass_women_rank, grass_women_points'
       )
       .eq('season', latestSeason)
 
     if (error) throw error
-    for (const row of (rankings ?? []) as TeamSeasonRankingRow[]) {
-      byTeamId.set(row.team_id, row)
+    const rows = (rankings ?? []) as unknown as Array<Record<string, unknown>>
+
+    // La tabla no tiene global_rank/global_points: el general vive en
+    // subupdate_N_global_*. Se usa la subtemporada más avanzada con datos,
+    // igual que el frontend (teamSeasonRankingsService).
+    const subupdate =
+      [4, 3, 2, 1].find((n) => rows.some((row) => row[`subupdate_${n}_global_rank`] != null)) ?? null
+
+    for (const row of rows) {
+      const globalRank = subupdate ? (row[`subupdate_${subupdate}_global_rank`] as number | null) : null
+      const globalPoints = subupdate ? (row[`subupdate_${subupdate}_global_points`] as number | null) : null
+      byTeamId.set(row.team_id as string, {
+        ...row,
+        global_rank: globalRank ?? null,
+        global_points: globalPoints ?? null,
+      } as unknown as TeamSeasonRankingRow)
     }
     return { byTeamId, latestSeason }
   } catch (error) {
@@ -59,16 +73,26 @@ const loadLatestSeasonRankings = async (
 const loadPositionsByTournament = async (supabase: SupabaseClient): Promise<Map<string, PositionRow[]>> => {
   const byTournament = new Map<string, PositionRow[]>()
   try {
-    const { data: positions, error } = await supabase
-      .from('positions')
-      .select('tournamentId, position, points, teams(name, slug, id)')
-      .order('position', { ascending: true })
+    // Supabase corta en 1000 filas por consulta: se pagina para no truncar
+    // clasificaciones en silencio. Orden estable (campeonato, puesto).
+    const PAGE_SIZE = 1000
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data: positions, error } = await supabase
+        .from('positions')
+        .select('id, tournamentId, position, points, teams(name, slug, id)')
+        .order('tournamentId', { ascending: true })
+        .order('position', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1)
 
-    if (error) throw error
-    for (const row of (positions ?? []) as PositionRow[]) {
-      const list = byTournament.get(row.tournamentId) ?? []
-      if (list.length < 15) list.push(row)
-      byTournament.set(row.tournamentId, list)
+      if (error) throw error
+      const page = (positions ?? []) as unknown as PositionRow[]
+      for (const row of page) {
+        const list = byTournament.get(row.tournamentId) ?? []
+        list.push(row)
+        byTournament.set(row.tournamentId, list)
+      }
+      if (page.length < PAGE_SIZE) break
     }
   } catch (error) {
     console.warn('⚠️  No se pudieron cargar positions para SEO estático:', error)

@@ -1,5 +1,4 @@
 import { SURFACES } from '../../constants/surfaces'
-import { RANKING_SURFACE_DB } from '../../constants/rankingSurfaces'
 import {
   buildRankingPageDescription,
   buildRankingPageTitle,
@@ -22,6 +21,7 @@ import {
   buildTeamsListStaticBody,
   buildTournamentsListStaticBody,
   getRankingItems,
+  RANKING_PRERENDER_LIMIT,
 } from './staticBodies'
 import { buildEntityHtmlWithBody, writeEntityHtml, writeRootHtml } from './html'
 import type { LoadedSeoData, SeoBuildContext } from './types'
@@ -48,9 +48,7 @@ const buildRankingJsonLd = (surface: string, ctx: SeoBuildContext): Record<strin
     return [buildWebPageSchema(title, description, `/ranking/${surface}`, ctx.siteUrl)]
   }
 
-  const isAggregate = RANKING_SURFACE_DB[surface] === 'aggregate'
-  const limit = isAggregate ? 10 : 20
-  const items = getRankingItems(surface, ctx, limit).map((item) => ({
+  const items = getRankingItems(surface, ctx, RANKING_PRERENDER_LIMIT).map((item) => ({
     name: item.team,
     url: `/equipos/${item.slug}`,
     position: item.rank,

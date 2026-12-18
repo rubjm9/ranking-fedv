@@ -54,6 +54,7 @@ export interface TeamDetailData {
 export interface TournamentResult {
   id: string
   tournamentId: string
+  tournamentSlug?: string | null
   name: string
   year: number
   season: string
@@ -379,6 +380,7 @@ class TeamDetailService {
         tournaments(
           id,
           name,
+          slug,
           year,
           season,
           type,
@@ -396,6 +398,7 @@ class TeamDetailService {
     const rawResults = (data || []).map(position => ({
       id: position.id,
       tournamentId: position.tournamentId,
+      tournamentSlug: position.tournaments.slug ?? null,
       name: position.tournaments.name,
       year: position.tournaments.year,
       season: position.tournaments.season || `${position.tournaments.year}-${(position.tournaments.year + 1).toString().slice(-2)}`,

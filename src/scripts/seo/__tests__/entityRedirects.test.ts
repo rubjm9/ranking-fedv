@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildSlugMap } from '../entityRedirects'
+import { buildSlugMap, buildTournamentRedirectLines } from '../entityRedirects'
 import type { LoadedSeoData } from '../types'
 
 const TEAM_UUID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
@@ -68,5 +68,42 @@ describe('buildSlugMap', () => {
   it('no incluye slugs canónicos que ya coinciden con el segmento de URL', () => {
     const map = buildSlugMap(baseData())
     expect(map.teams['atis-tirma']).toBeUndefined()
+  })
+
+  it('mapea ids numéricos al slug canónico (equipos, regiones y campeonatos)', () => {
+    const data = baseData()
+    data.teams.push({ id: '136', name: 'Polbo', slug: 'polbo', location: null, updatedAt: null, region: null })
+    data.regions.push({ id: '2', name: 'Norte', slug: 'norte', createdAt: null, updatedAt: null })
+    data.tournaments.push({
+      id: '99',
+      name: 'CR Nordeste',
+      slug: 'campeonato-regional-nordeste-playa-mixto-2023-24',
+      type: 'REGIONAL',
+      year: 2023,
+      surface: 'BEACH',
+      category: 'MIXED',
+      updatedAt: null,
+      region: null,
+    })
+    const map = buildSlugMap(data)
+    expect(map.teams['136']).toBe('polbo')
+    expect(map.regions['2']).toBe('norte')
+    expect(map.tournaments['99']).toBe('campeonato-regional-nordeste-playa-mixto-2023-24')
+  })
+
+  it('genera reglas de redirección para campeonatos con id numérico', () => {
+    const data = baseData()
+    data.tournaments.push({
+      id: '99',
+      name: 'CR',
+      slug: 'cr-2023',
+      type: 'REGIONAL',
+      year: 2023,
+      surface: 'BEACH',
+      category: 'MIXED',
+      updatedAt: null,
+      region: null,
+    })
+    expect(buildTournamentRedirectLines(data.tournaments)).toContain('/campeonatos/99  /campeonatos/cr-2023  301')
   })
 })
