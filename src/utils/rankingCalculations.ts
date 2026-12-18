@@ -71,8 +71,22 @@ export const formatSeasonFromYear = (year: number): string =>
 
 const POINTS_DECIMALS = 2
 
-const esNumberFormat = (value: number, options?: Intl.NumberFormatOptions): string =>
-  new Intl.NumberFormat('es-ES', { useGrouping: true, ...options }).format(value)
+/**
+ * Formatea con la convención es-ES (coma decimal, punto de millares).
+ *
+ * El punto de millares se añade a mano: con `useGrouping: true`, Node 18 y los
+ * navegadores anteriores a 2022 siguen la regla antigua del español y no agrupan
+ * los números de cuatro cifras («1000»), mientras que los actuales sí («1.000»).
+ * Así el resultado es el mismo en cualquier motor.
+ */
+const esNumberFormat = (value: number, options?: Intl.NumberFormatOptions): string => {
+  const { useGrouping = true, ...rest } = options ?? {}
+  const formatted = new Intl.NumberFormat('es-ES', { ...rest, useGrouping: false }).format(value)
+  if (!useGrouping) return formatted
+  const [integer, decimals] = formatted.split(',')
+  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return decimals === undefined ? grouped : `${grouped},${decimals}`
+}
 
 /** Redondea puntos a decimales fijos (evita errores de coma flotante). */
 export const roundPoints = (points: number, decimals = POINTS_DECIMALS): number =>
