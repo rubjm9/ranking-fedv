@@ -145,7 +145,7 @@ export const buildTournamentStaticBody = (
   if (tournament.endDate) meta.push(`Fin: ${escapeHtml(tournament.endDate)}`)
   if (meta.length > 0) lines.push(`<p>${meta.join(' · ')}</p>`)
 
-  const top = positions.slice(0, 15)
+  const top = positions
   if (top.length > 0) {
     lines.push('<h2>Clasificación</h2>')
     lines.push('<table><thead><tr><th>Puesto</th><th>Equipo</th><th>Puntos</th></tr></thead><tbody>')
@@ -178,8 +178,8 @@ export const buildRegionStaticBody = (
   ]
 
   if (teams.length > 0) {
-    lines.push('<h2>Equipos destacados</h2><ul>')
-    for (const team of teams.slice(0, 10)) {
+    lines.push('<h2>Equipos</h2><ul>')
+    for (const team of teams) {
       const teamPath = getTeamPublicUrl(team)
       lines.push(
         `<li><a href="${escapeHtmlAttr(`${siteUrl}${teamPath}`)}">${escapeHtml(team.name)}</a>${team.points > 0 ? ` — ${escapeHtml(String(team.points))} pts` : ''}</li>`
@@ -234,15 +234,14 @@ export const buildRegionsListStaticBody = (ctx: SeoBuildContext): string => {
 }
 
 export const buildTournamentsListStaticBody = (ctx: SeoBuildContext): string => {
-  const recent = [...ctx.tournaments]
+  const sorted = [...ctx.tournaments]
     .sort((a, b) => b.year - a.year || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
-    .slice(0, 30)
 
   const lines = [
     '<h1>Campeonatos de Ultimate Frisbee en España</h1>',
     '<table><thead><tr><th>Año</th><th>Campeonato</th><th>Tipo</th></tr></thead><tbody>',
   ]
-  for (const tournament of recent) {
+  for (const tournament of sorted) {
     const region = Array.isArray(tournament.region) ? tournament.region[0] : tournament.region
     const seo = {
       type: tournament.type,

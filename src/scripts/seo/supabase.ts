@@ -73,16 +73,26 @@ const loadLatestSeasonRankings = async (
 const loadPositionsByTournament = async (supabase: SupabaseClient): Promise<Map<string, PositionRow[]>> => {
   const byTournament = new Map<string, PositionRow[]>()
   try {
-    const { data: positions, error } = await supabase
-      .from('positions')
-      .select('tournamentId, position, points, teams(name, slug, id)')
-      .order('position', { ascending: true })
+    // Supabase corta en 1000 filas por consulta: se pagina para no truncar
+    // clasificaciones en silencio. Orden estable (campeonato, puesto).
+    const PAGE_SIZE = 1000
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data: positions, error } = await supabase
+        .from('positions')
+        .select('id, tournamentId, position, points, teams(name, slug, id)')
+        .order('tournamentId', { ascending: true })
+        .order('position', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1)
 
-    if (error) throw error
-    for (const row of (positions ?? []) as PositionRow[]) {
-      const list = byTournament.get(row.tournamentId) ?? []
-      if (list.length < 15) list.push(row)
-      byTournament.set(row.tournamentId, list)
+      if (error) throw error
+      const page = (positions ?? []) as unknown as PositionRow[]
+      for (const row of page) {
+        const list = byTournament.get(row.tournamentId) ?? []
+        list.push(row)
+        byTournament.set(row.tournamentId, list)
+      }
+      if (page.length < PAGE_SIZE) break
     }
   } catch (error) {
     console.warn('⚠️  No se pudieron cargar positions para SEO estático:', error)
