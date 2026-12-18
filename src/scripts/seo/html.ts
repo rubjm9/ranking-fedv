@@ -95,6 +95,39 @@ export const buildEntityHtml = (
   return html
 }
 
+/** Navegación principal en el HTML crudo: enlaza las secciones desde cualquier página prerenderizada. */
+export const buildSiteNav = (siteUrl: string): string => {
+  const items: Array<[string, string]> = [
+    ['Inicio', '/'],
+    ['Ranking general', '/ranking/general'],
+    ['Equipos', '/equipos'],
+    ['Regiones', '/regiones'],
+    ['Campeonatos', '/campeonatos'],
+    ['Cómo funciona', '/como-funciona'],
+    ['Glosario', '/glosario'],
+  ]
+  const links = items
+    .map(([label, path]) => `<li><a href="${escapeHtmlAttr(`${siteUrl}${path}`)}">${escapeHtml(label)}</a></li>`)
+    .join('')
+  return `<nav aria-label="Navegación principal"><ul>${links}</ul></nav>`
+}
+
+/** Migas de pan; el último elemento (sin path) es la página actual. */
+export const buildBreadcrumbNav = (
+  items: Array<{ name: string; path?: string }>,
+  siteUrl: string
+): string => {
+  const parts = [`<a href="${escapeHtmlAttr(`${siteUrl}/`)}">Inicio</a>`]
+  for (const item of items) {
+    parts.push(
+      item.path
+        ? `<a href="${escapeHtmlAttr(`${siteUrl}${item.path}`)}">${escapeHtml(item.name)}</a>`
+        : `<span>${escapeHtml(item.name)}</span>`
+    )
+  }
+  return `<nav aria-label="Migas de pan"><p>${parts.join(' › ')}</p></nav>`
+}
+
 export const buildEntityHtmlWithBody = (
   template: string,
   {
@@ -132,7 +165,8 @@ export const buildEntityHtmlWithBody = (
   }
 
   if (staticBody) {
-    const section = `<section id="seo-static" class="seo-static" aria-label="Resumen para buscadores">\n${staticBody}\n</section>\n`
+    const siteUrl = new URL(canonicalUrl).origin
+    const section = `<section id="seo-static" class="seo-static" aria-label="Resumen para buscadores">\n${buildSiteNav(siteUrl)}\n${staticBody}\n</section>\n`
     html = html.replace('<div id="root">', `${section}<div id="root">`)
   }
 
