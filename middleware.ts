@@ -1,4 +1,8 @@
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+// Equipos, regiones y campeonatos usan ids numéricos (p. ej. /campeonatos/99).
+const NUMERIC_ID_RE = /^\d+$/
+
+const isLegacyId = (segment: string): boolean => UUID_RE.test(segment) || NUMERIC_ID_RE.test(segment)
 
 type SlugMap = {
   teams: Record<string, string>
@@ -43,7 +47,7 @@ export default async function middleware(request: Request): Promise<Response | u
   if (parts.length !== 2) return
 
   const [section, segment] = parts
-  if (!UUID_RE.test(segment)) return
+  if (!isLegacyId(segment)) return
 
   const map = await loadSlugMap(request)
   const slug = lookupSlug(section, segment, map)

@@ -9,7 +9,7 @@ import DataTable from '@/components/ui/DataTable'
 import TableSkeleton from '@/components/ui/TableSkeleton'
 import TableColumnFilter from '@/components/ui/TableColumnFilter'
 import TournamentCategoryIcon from '@/components/ui/TournamentCategoryIcon'
-import { tournamentsService } from '@/services/apiService'
+import { tournamentsService, getTournamentPublicUrl } from '@/services/apiService'
 import { supabase } from '@/services/supabaseService'
 import { usePageMeta } from '@/hooks/usePageMeta'
 import { useUrlState, useUrlDebouncedState, useUrlBatch } from '@/hooks/useUrlState'
@@ -442,7 +442,7 @@ const TournamentsPage = () => {
                         {getCombinedIcon(tournament.surface, tournament.category)}
                         <div className="ml-3">
                           <Link
-                            to={`/campeonatos/${tournament.id}`}
+                            to={getTournamentPublicUrl(tournament)}
                             className="text-sm font-medium text-content hover:text-link transition-colors"
                           >
                             {tournament.name}
@@ -485,7 +485,7 @@ const TournamentsPage = () => {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right">
                       <Link
-                        to={`/campeonatos/${tournament.id}`}
+                        to={getTournamentPublicUrl(tournament)}
                         className="inline-flex items-center justify-center w-8 h-8 text-content-muted hover:text-link hover:bg-brand-subtle rounded-lg transition-colors"
                         title="Ver detalles"
                       >

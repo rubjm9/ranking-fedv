@@ -6,6 +6,7 @@ import hybridRankingService from '@/services/hybridRankingService'
 import SummaryCard from '@/components/ranking/SummaryCard'
 import RankingOnboarding from '@/components/home/RankingOnboarding'
 import { getCurrentSeasonValue } from '@/utils/tournamentUtils'
+import { getTournamentPublicUrl } from '@/utils/publicUrls'
 import { resolveSiteBaseUrl, usePageMeta } from '@/hooks/usePageMeta'
 
 const mapTeamsToSummaryData = (teams: HomePageTeam[]) =>
@@ -250,7 +251,7 @@ const HomePage: React.FC = () => {
               </div>
             </div>
             <Link
-              to={`/campeonatos/${upcomingTournaments[0].id}`}
+              to={getTournamentPublicUrl(upcomingTournaments[0])}
               className="btn-primary text-sm px-4 py-2 shrink-0"
             >
               Ver detalles
@@ -347,7 +348,7 @@ const HomePage: React.FC = () => {
               {upcomingTournaments.map((tournament) => (
                 <Link
                   key={tournament.id}
-                  to={`/campeonatos/${tournament.id}`}
+                  to={getTournamentPublicUrl(tournament)}
                   className="flex items-center justify-between py-4 -mx-2 px-2 rounded-lg hover:bg-surface-muted transition-colors"
                 >
                   <div className="flex items-center">
@@ -393,7 +394,7 @@ const HomePage: React.FC = () => {
               {completedTournaments.map((tournament) => (
                 <Link
                   key={tournament.id}
-                  to={`/campeonatos/${tournament.id}`}
+                  to={getTournamentPublicUrl(tournament)}
                   className="flex items-center justify-between py-4 -mx-2 px-2 rounded-lg hover:bg-surface-muted transition-colors"
                 >
                   <div className="flex items-center">

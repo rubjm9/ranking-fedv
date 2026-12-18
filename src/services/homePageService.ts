@@ -207,6 +207,7 @@ export interface HomePageRegion {
 export interface HomePageTournament {
   id: string
   name: string
+  slug?: string | null
   year: number
   season: string
   type: string
@@ -583,6 +584,7 @@ class HomePageService {
         .select(`
           id,
           name,
+          slug,
           year,
           season,
           type,
@@ -604,6 +606,7 @@ class HomePageService {
           .select(`
             id,
             name,
+            slug,
             year,
             season,
             type,
@@ -640,6 +643,7 @@ class HomePageService {
         .select(`
           id,
           name,
+          slug,
           year,
           season,
           type,
@@ -662,6 +666,7 @@ class HomePageService {
           .select(`
             id,
             name,
+            slug,
             year,
             season,
             type,
@@ -722,6 +727,7 @@ class HomePageService {
       return {
         id: tournament.id,
         name: tournament.name,
+        slug: tournament.slug ?? null,
         year: tournament.year,
         season: tournament.season || `${tournament.year}-${(tournament.year + 1).toString().slice(-2)}`,
         type: tournament.type,
@@ -744,6 +750,7 @@ class HomePageService {
         .select(`
           id,
           name,
+          slug,
           year,
           season,
           type,

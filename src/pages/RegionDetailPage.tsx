@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate, useLocation, useSearchParams } from 'reac
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { UsersRound, Trophy, BarChart3, TrendingUp, Loader2, ArrowUpDown, ChevronUp, ChevronDown } from 'lucide-react'
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts'
-import { regionsService, getTeamPublicUrl, getRegionPublicUrl } from '@/services/apiService'
+import { regionsService, getTeamPublicUrl, getRegionPublicUrl, getTournamentPublicUrl } from '@/services/apiService'
 import hybridRankingService from '@/services/hybridRankingService'
 import seasonService from '@/services/seasonService'
 import { getRankingReferenceSeason, getPreviousSeasonLabel, getNextSeasonLabel, formatCoefficient, formatPoints, formatInteger } from '@/utils/rankingCalculations'
@@ -1087,11 +1087,11 @@ const RegionDetailPage: React.FC = () => {
               </tr>
             </DataTableHead>
             <DataTableBody>
-              {tournaments.map((tournament: { id: string; name: string; year: number; type: string; surface: string }) => (
+              {tournaments.map((tournament: { id: string; name: string; slug?: string | null; year: number; type: string; surface: string }) => (
                 <DataTableRow key={tournament.id}>
                   <DataTableCell>
                     <Link
-                      to={`/campeonatos/${tournament.id}`}
+                      to={getTournamentPublicUrl(tournament)}
                       className="font-medium text-content hover:text-link"
                     >
                       {tournament.name}

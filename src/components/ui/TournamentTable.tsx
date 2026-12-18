@@ -8,10 +8,12 @@ import TableColumnFilter from './TableColumnFilter'
 import ViewModeToggle from './ViewModeToggle'
 import { useViewMode } from '@/hooks/useViewMode'
 import { formatPoints } from '@/utils/rankingCalculations'
+import { getTournamentPublicUrl } from '@/utils/publicUrls'
 
 interface TournamentResult {
   id: string
   tournamentId: string
+  tournamentSlug?: string | null
   name: string
   season: string
   type: string
@@ -314,7 +316,7 @@ const TournamentTable: React.FC<TournamentTableProps> = ({
                   <tr key={result.id} className="hover:bg-surface-muted transition-colors duration-150">
                     <td className="px-4 sm:px-6 py-4 whitespace-nowrap">
                       <Link
-                        to={`/campeonatos/${result.tournamentId}`}
+                        to={getTournamentPublicUrl({ id: result.tournamentId, slug: result.tournamentSlug })}
                         className="flex items-center gap-2 text-sm font-medium text-content hover:text-link transition-colors"
                       >
                         <span>{result.name}</span>
@@ -386,7 +388,7 @@ const TournamentTable: React.FC<TournamentTableProps> = ({
           {paginatedResults.map((result) => (
             <Link
               key={result.id}
-              to={`/campeonatos/${result.tournamentId}`}
+              to={getTournamentPublicUrl({ id: result.tournamentId, slug: result.tournamentSlug })}
               className="bg-surface rounded-lg shadow p-4 hover:shadow-md transition-shadow border border-line"
             >
               <div className="flex items-start justify-between mb-2">

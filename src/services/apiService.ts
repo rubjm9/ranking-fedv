@@ -286,6 +286,7 @@ export const regionsService = {
         tournaments(
           id,
           name,
+          slug,
           type,
           year,
           surface,
