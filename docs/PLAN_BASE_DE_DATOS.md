@@ -7,7 +7,7 @@ Qué queda por hacer cuando Supabase esté conectado, y en qué orden. Escrito e
 **Reglas acordadas**
 
 - La conexión empieza en modo solo lectura.
-- Rubén aprueba cada cambio en la base de datos antes de hacerlo.
+- Cada cambio en la base de datos se aprueba antes de hacerlo.
 - Hasta terminar la fase 3, no cerrar playa mixto de 2026-27 ni pulsar «Actualización inteligente» en la web actual.
 
 ## Resumen
@@ -25,7 +25,7 @@ Qué queda por hacer cuando Supabase esté conectado, y en qué orden. Escrito e
 ## Fase 1. Revisar la base de datos (solo lectura)
 
 - [ ] **Estructura:** comparar las tablas reales con las migraciones del repositorio, que no coinciden del todo.
-- [ ] **Permisos:** ver quién puede leer y escribir en cada tabla, y si cualquiera puede registrarse.
+- [ ] **Permisos:** revisar los de lectura, escritura y registro.
 - [ ] **Resultados:** buscar torneos sin resultados, posiciones repetidas, equipos o torneos inexistentes, y temporadas, superficies o categorías mal puestas.
 - [ ] **Puntos:** recalcular aparte los puntos de todos los equipos y temporadas, y compararlos con los guardados. Hasta ahora solo se han comprobado cuatro equipos.
 - [ ] **Coeficientes regionales:** comprobar que están todos. Si falta uno, hoy se aplica 1,0 sin avisar. Los de 2025-26 son los más urgentes, porque se usan en los regionales de 2026-27.
@@ -38,14 +38,13 @@ Qué queda por hacer cuando Supabase esté conectado, y en qué orden. Escrito e
 ## Fase 2. Copia de seguridad y permisos
 
 - [ ] Guardar una copia completa de la base de datos fuera de Supabase y comprobar que se puede restaurar.
-- [ ] Limitar la escritura a las cuentas con permiso. Según las migraciones, ahora puede escribir en las tablas del ranking cualquier usuario con sesión iniciada, sea o no administrador.
-- [ ] Cerrar el registro público, si está abierto.
+- [ ] Revisar y ajustar los permisos de escritura y de registro.
 - [ ] Probar que la web pública sigue leyendo y que el panel sigue guardando.
 
 ## Fase 3. Publicar la corrección y recalcular
 
 - [ ] Preparar una comparación de antes y después por equipo y subtemporada, sin guardar nada. Se espera que cambie sobre todo la subtemporada 3 de cada año.
-- [ ] Rubén revisa y aprueba las diferencias.
+- [ ] Revisar y aprobar las diferencias.
 - [ ] Publicar la rama.
 - [ ] Recalcular. El ranking final de cada temporada no debería cambiar; si cambia, se para y se busca el motivo.
 - [ ] Borrar las filas sobrantes encontradas en la fase 1.
@@ -93,7 +92,7 @@ Antes de decidir:
 - [ ] Anotar qué limitaciones de Supabase molestan de verdad y comprobar que Neon las resuelve.
 - [ ] Probar la web con una copia en Neon, sin tocar la actual.
 
-## Decisiones pendientes de Rubén
+## Decisiones pendientes
 
 1. **¿Quién puede cerrar y reabrir?** Propuesta: solo administradores.
 2. **¿Se rehace el histórico desde 2021-22?** Propuesta: sí, una sola vez en la fase 3, y después queda fijo.
