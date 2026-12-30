@@ -86,11 +86,16 @@ Si se corrige un resultado de una subtemporada cerrada de la temporada en curso,
 - **Regiones:** el coeficiente de la ficha, que el cálculo no usaba. Los coeficientes por temporada siguen en la lista de regiones.
 - **Código:** servicios y funciones de versiones anteriores que no usaba ninguna pantalla.
 
+**Para quien no conozca el panel**
+
+- **«Qué toca ahora»:** en el inicio y en «Temporadas y ranking». Dice por dónde va la temporada y cuál es el siguiente paso.
+- **«Guía del panel»:** en el menú, con el proceso, qué hace cada botón y qué hacer si algo no cuadra. Si cambia el proceso o el nombre de un botón, hay que actualizarla a la vez.
+
 **Pendiente**
 
 - [ ] Probar los cierres y el aviso con una copia de los datos reales.
 - [ ] **Puntos sin resultados:** al recalcular la temporada en curso, un equipo sin resultados ya se queda a cero. «Recalcular todo» no lo hace en temporadas antiguas; antes hay que ver si existen puntos guardados sin sus resultados.
-- [ ] Guardar de forma explícita que una temporada está cerrada (fase 5). Ahora el botón comprueba que estén las cuatro subtemporadas, pero después no queda marcada como cerrada.
+- [ ] Guardar de forma explícita que una temporada está cerrada (fase 5). Ahora se deduce de si los coeficientes regionales se calcularon después del último cierre.
 
 ## Fase 6. Segunda revisión completa
 

@@ -10,8 +10,10 @@ import {
   SUBSEASON_NAMES,
   getCloseSeasonBlockReason,
   getLastClosedSubseason,
+  getLatestPublishedSeason,
   getPendingRecalculation,
   getSubseasonFromTournament,
+  type PublishedSeasons,
 } from '@/utils/subseasons'
 
 export type SubseasonId = 1 | 2 | 3 | 4
@@ -27,6 +29,8 @@ export interface TournamentMonitorItem {
   category?: string
   /** Número de posiciones/equipos */
   positionCount?: number
+  /** Último día del campeonato, o el primero si no se sabe */
+  date?: string | null
 }
 
 /** Un torneo con clave surface+category (y regionId si REGIONAL) para la tabla por celdas */
@@ -80,6 +84,8 @@ export interface SubseasonMonitorData {
   subseasonRecalculable: Record<SubseasonId, boolean>
   /** Motivo por el que no se puede cerrar la temporada, o null si se puede */
   closeSeasonBlockReason: string | null
+  /** Si ya se cerró la temporada entera, con sus coeficientes regionales */
+  seasonClosed: boolean
 }
 
 function pickLatestTimestamp(...dates: Array<string | null | undefined>): string | null {
@@ -165,6 +171,30 @@ async function getRankingTimestampsForSeason(season: string): Promise<RankingTim
   return info
 }
 
+/**
+ * Una temporada está cerrada cuando sus coeficientes regionales se calcularon
+ * después de cerrar la última subtemporada. Las anteriores a la última publicada
+ * se dan por cerradas.
+ */
+async function isSeasonClosed(season: string, published: PublishedSeasons): Promise<boolean> {
+  if (!supabase || getLastClosedSubseason(season, published) < 4) return false
+  if (season !== getLatestPublishedSeason(published)) return true
+
+  const [coefficients, lastClosing] = await Promise.all([
+    supabase
+      .from('regional_coefficients')
+      .select('appliedAt')
+      .eq('season', season)
+      .order('appliedAt', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    getMaxColumnTimestamp('team_season_points', season, 'subseason_ranks_calculated_at'),
+  ])
+  if (coefficients.error) throw coefficients.error
+  if (!coefficients.data) return false
+  return !lastClosing || new Date(coefficients.data.appliedAt) >= new Date(lastClosing)
+}
+
 const subseasonAdminService = {
   /**
    * Obtiene las temporadas disponibles (años que tienen torneos en la BD).
@@ -183,9 +213,19 @@ const subseasonAdminService = {
     })
   },
 
-  /** Temporada en curso: la más reciente con campeonatos, aunque aún no tenga cierres. */
-  async getSeasonInProgress(): Promise<string> {
-    return (await subseasonAdminService.getSeasonsFromDb())[0]?.value ?? getCurrentSeasonValue()
+  /**
+   * Temporada en la que hay trabajo: la última con cierres mientras no esté
+   * cerrada del todo; si lo está, la siguiente que ya tenga campeonatos.
+   */
+  async getWorkSeason(): Promise<string> {
+    const [seasons, published] = await Promise.all([
+      subseasonAdminService.getSeasonsFromDb(),
+      publishedSeasonsService.getPublished({ fresh: true }),
+    ])
+    const newest = seasons[0]?.value ?? getCurrentSeasonValue()
+    const latest = getLatestPublishedSeason(published)
+    if (!latest || newest <= latest) return latest ?? newest
+    return (await isSeasonClosed(latest, published)) ? newest : latest
   },
 
   /**
@@ -199,7 +239,7 @@ const subseasonAdminService = {
     const { data: tournaments, error: tError } = await supabase
       .from('tournaments')
       .select(`
-        id, name, type, surface, category, regionId,
+        id, name, type, surface, category, regionId, startDate, endDate,
         positions(id),
         region:regions(name)
       `)
@@ -214,6 +254,8 @@ const subseasonAdminService = {
       surface: string
       category: string
       regionId: string | null
+      startDate: string | null
+      endDate: string | null
       positions: { id: string }[] | null
       region: { name: string } | null
     }>
@@ -236,7 +278,8 @@ const subseasonAdminService = {
           hasPositions,
           surface: t.surface,
           category: t.category,
-          positionCount
+          positionCount,
+          date: t.endDate ?? t.startDate
         })
       }
       flatTournaments.push({
@@ -281,6 +324,7 @@ const subseasonAdminService = {
         (id) => getPendingRecalculation(season, id, published) === 'subseason'
       ),
       closeSeasonBlockReason: getCloseSeasonBlockReason(season, published),
+      seasonClosed: await isSeasonClosed(season, published),
     }
   },
 

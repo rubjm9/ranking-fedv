@@ -50,6 +50,15 @@ const rankingUpdateService = {
    * ranking global. El orden de cierre se comprueba antes, en la pantalla.
    */
   async closeSubseason(season: string, subseason: Subupdate): Promise<UpdateStepResult> {
+    // Una corrección pendiente en una subtemporada anterior cambiaría también esta.
+    const earlier = await rankingStateService.getPendingBefore(season, subseason)
+    if (earlier) {
+      return {
+        success: false,
+        message: `Antes hay que pulsar «Recalcular» en ${SUBSEASON_NAMES[earlier]} ${season}: hay resultados cambiados`,
+      }
+    }
+
     const steps = [
       () => seasonPointsService.recomputePositionPoints(season),
       () => seasonPointsService.calculateAndSaveSeasonPoints(season, undefined, { resetMissing: true }),

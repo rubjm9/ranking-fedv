@@ -56,6 +56,7 @@ const RegionsAdminPage = lazy(() => import('@/pages/RegionsAdminPage'))
 const TournamentsAdminPage = lazy(() => import('@/pages/TournamentsAdminPage'))
 const ConfigurationPage = lazy(() => import('@/pages/admin/ConfigurationPage'))
 const TournamentImportPage = lazy(() => import('@/components/import/TournamentImportPage'))
+const AdminGuidePage = lazy(() => import('@/pages/admin/AdminGuidePage'))
 const SeasonManagementPage = lazy(() => import('@/pages/admin/SeasonManagementPage'))
 const NewTeamPage = lazy(() => import('@/pages/admin/NewTeamPage'))
 const NewTournamentPage = lazy(() => import('@/pages/admin/NewTournamentPage'))
@@ -154,6 +155,7 @@ function App() {
             }>
               <Route index element={<DashboardPage />} />
               <Route path="dashboard" element={<DashboardPage />} />
+              <Route path="guia" element={<AdminGuidePage />} />
               <Route path="teams" element={<TeamsAdminPage />} />
               <Route path="teams/new" element={<NewTeamPage />} />
               <Route path="teams/:id/edit" element={<EditTeamPage />} />

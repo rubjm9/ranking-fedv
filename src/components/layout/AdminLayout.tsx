@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/SimpleAuthContext'
 import { 
-  BarChart3, 
+  BarChart3,
+  BookOpen,
   UsersRound, 
   MapPin, 
   Calendar, 
@@ -30,6 +31,7 @@ const AdminLayout: React.FC = () => {
 
   const navigation = [
     { name: 'Dashboard', href: '/admin/dashboard', icon: BarChart3 },
+    { name: 'Guía del panel', href: '/admin/guia', icon: BookOpen },
     { name: 'Equipos', href: '/admin/teams', icon: UsersRound },
     { name: 'Regiones', href: '/admin/regions', icon: MapPin },
     { name: 'Campeonatos', href: '/admin/tournaments', icon: Calendar },

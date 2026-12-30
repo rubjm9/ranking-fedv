@@ -6,7 +6,7 @@ import DashboardStatCards from '@/components/admin/dashboard/DashboardStatCards'
 import DashboardQuickActions from '@/components/admin/dashboard/DashboardQuickActions'
 import DashboardActivityFeed from '@/components/admin/dashboard/DashboardActivityFeed'
 import DashboardSystemPanel from '@/components/admin/dashboard/DashboardSystemPanel'
-import DashboardSubseasonWidget from '@/components/admin/dashboard/DashboardSubseasonWidget'
+import NextStepCard from '@/components/admin/NextStepCard'
 
 const DashboardPage: React.FC = () => {
   const statsQuery = useQuery({
@@ -19,34 +19,20 @@ const DashboardPage: React.FC = () => {
     queryFn: () => dashboardService.getRecentActivity(),
   })
 
-  const actionsQuery = useQuery({
-    queryKey: ['admin-dashboard-actions'],
-    queryFn: () => dashboardService.getActionableItems(),
-  })
-
   const healthQuery = useQuery({
     queryKey: ['admin-dashboard-health'],
     queryFn: () => dashboardService.getSystemHealth(),
   })
 
-  const subseasonQuery = useQuery({
-    queryKey: ['admin-dashboard-subseasons'],
-    queryFn: () => dashboardService.getSubseasonStatus(),
-  })
-
   const hasError =
     statsQuery.isError ||
     activityQuery.isError ||
-    actionsQuery.isError ||
-    healthQuery.isError ||
-    subseasonQuery.isError
+    healthQuery.isError
 
   const handleRetry = () => {
     statsQuery.refetch()
     activityQuery.refetch()
-    actionsQuery.refetch()
     healthQuery.refetch()
-    subseasonQuery.refetch()
   }
 
   return (
@@ -74,9 +60,9 @@ const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      <DashboardStatCards items={statsQuery.data?.items ?? []} isLoading={statsQuery.isLoading} />
+      <NextStepCard />
 
-      <DashboardSubseasonWidget status={subseasonQuery.data} isLoading={subseasonQuery.isLoading} />
+      <DashboardStatCards items={statsQuery.data?.items ?? []} isLoading={statsQuery.isLoading} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <DashboardQuickActions />
@@ -86,11 +72,7 @@ const DashboardPage: React.FC = () => {
         />
       </div>
 
-      <DashboardSystemPanel
-        health={healthQuery.data}
-        actions={actionsQuery.data ?? []}
-        isLoading={healthQuery.isLoading || actionsQuery.isLoading}
-      />
+      <DashboardSystemPanel health={healthQuery.data} isLoading={healthQuery.isLoading} />
     </div>
   )
 }

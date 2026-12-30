@@ -207,6 +207,8 @@ Orden de `rebuildEverything()` (el orden importa):
 **UI relevante**
 - `src/pages/admin/NewTournamentPage.tsx` y `EditTournamentPage.tsx` — alta/edición + campo "Tamaño de división" (CE1/CE2) y selector "1ª asociada" (CE2), con previsualización de puntos en vivo.
 - `src/pages/admin/SeasonManagementPage.tsx` — "Temporadas y ranking": monitor, cierre de subtemporadas, cierre de temporada y "Recalcular todo".
+- `src/utils/nextStep.ts` + `src/components/admin/NextStepCard.tsx` — "Qué toca ahora": siguiente paso según el estado de la temporada (inicio y "Temporadas y ranking").
+- `src/pages/admin/AdminGuidePage.tsx` — "Guía del panel" para editores. **Actualizarla siempre que cambie el proceso o el nombre de un botón.**
 - `src/components/import/TournamentImportPage.tsx` ("Importar"), `ConfigurationPage.tsx`, `HistoricoPage.tsx`, páginas de equipos/regiones/torneos.
 
 > **Panel admin (sidebar)**. Se eliminaron artefactos de migración

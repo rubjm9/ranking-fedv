@@ -5,9 +5,15 @@ import { useQuery } from '@tanstack/react-query'
 import rankingStateService from '@/services/rankingStateService'
 
 const HUB_URL = '/admin/seasons'
+/** Pantallas que ya muestran este aviso dentro de «Qué toca ahora». */
+const PAGES_WITH_NEXT_STEP = ['/admin', '/admin/dashboard', HUB_URL]
+
+interface RankingStaleBannerProps {
+  embedded?: boolean
+}
 
 /** Único aviso del panel: hay resultados cambiados que el ranking no recoge. */
-const RankingStaleBanner: React.FC = () => {
+const RankingStaleBanner: React.FC<RankingStaleBannerProps> = ({ embedded = false }) => {
   const { pathname } = useLocation()
   const { data: state } = useQuery({
     queryKey: ['ranking-state'],
@@ -15,7 +21,7 @@ const RankingStaleBanner: React.FC = () => {
     staleTime: 30_000,
   })
 
-  if (!state?.isDirty) return null
+  if (!state?.isDirty || (!embedded && PAGES_WITH_NEXT_STEP.includes(pathname))) return null
 
   return (
     <div

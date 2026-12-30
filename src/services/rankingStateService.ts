@@ -90,6 +90,12 @@ const rankingStateService = {
     }
   },
 
+  /** Primera subtemporada anterior de esa temporada con cambios sin recalcular. */
+  async getPendingBefore(season: string, subseason: Subupdate): Promise<Subupdate | null> {
+    const pending = (await readNotice())?.pending ?? []
+    return ([1, 2, 3] as Subupdate[]).find((n) => n < subseason && pending.includes(pendingKey(season, n))) ?? null
+  },
+
   /**
    * Anota qué hay que recalcular tras tocar uno o varios campeonatos. Los de una
    * subtemporada abierta no generan aviso: sus resultados entran al cerrarla.

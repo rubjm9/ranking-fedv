@@ -8,6 +8,8 @@ import subseasonAdminService, {
   type SubseasonId
 } from '../../services/subseasonAdminService'
 import { regionsService } from '../../services/apiService'
+import NextStepCard from '@/components/admin/NextStepCard'
+import { useNextStep } from '@/hooks/useNextStep'
 import RankingMaintenancePanel from '@/components/admin/RankingMaintenancePanel'
 import { useAuth } from '@/contexts/SimpleAuthContext'
 import { invalidateRankingQueries } from '@/utils/invalidateRankingQueries'
@@ -56,12 +58,12 @@ const SeasonManagementPage: React.FC = () => {
 
   const regions = regionsResponse ?? []
 
-  // Precargar la temporada más reciente
+  // Precargar la temporada en la que hay trabajo
+  const { data: panelStatus, isError: panelStatusFailed } = useNextStep()
+  const workSeason = panelStatus?.monitor.season ?? (panelStatusFailed ? seasonsList?.[0]?.value : undefined)
   useEffect(() => {
-    if (seasonsList?.length && !selectedSeason) {
-      setSelectedSeason(seasonsList[0].value)
-    }
-  }, [seasonsList, selectedSeason])
+    if (workSeason && !selectedSeason) setSelectedSeason(workSeason)
+  }, [workSeason, selectedSeason])
 
   // Monitor de torneos por subtemporada
   const { data: monitorData, isLoading: loadingMonitor } = useQuery({
@@ -134,6 +136,15 @@ const SeasonManagementPage: React.FC = () => {
         `Faltan 1ª División o 2ª División por introducir: ${names}. ¿Continuar de todos modos?`
       )
       if (!ok) return
+    }
+
+    if (
+      !monitorData?.subseasonClosed[subseason] &&
+      !window.confirm(
+        `¿Cerrar ${block.label} de ${selectedSeason}? Se calculará el ranking y se verá en la web pública. Si luego corriges un resultado, podrás recalcularlo.`
+      )
+    ) {
+      return
     }
 
     setLoadingSubseason(subseason)
@@ -212,6 +223,8 @@ const SeasonManagementPage: React.FC = () => {
           la temporada
         </p>
       </div>
+
+      <NextStepCard onSeasonsPage />
 
       {/* Selector de temporada */}
       <div className="bg-surface shadow rounded-lg p-6">
@@ -316,6 +329,10 @@ const SeasonManagementPage: React.FC = () => {
                               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                               Cerrada
                             </span>
+                          ) : !monitorData.subseasonClosed[subId] &&
+                            subId > 1 &&
+                            !monitorData.subseasonClosed[(subId - 1) as SubseasonId] ? (
+                            <span className="text-xs text-content-muted">Después de la anterior</span>
                           ) : (
                             <button
                               type="button"
@@ -347,6 +364,20 @@ const SeasonManagementPage: React.FC = () => {
                   </tr>
                 </tbody>
               </table>
+              <p className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line px-4 py-2 text-xs text-content-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle className="h-3.5 w-3.5 text-green-600 dark:text-green-300" aria-hidden="true" />
+                  Con resultados
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Timer className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                  Creado, sin resultados
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                  No hay campeonato
+                </span>
+              </p>
             </div>
           ) : (
             <p className="text-content-subtle py-4">No se pudieron cargar los datos.</p>
@@ -358,22 +389,26 @@ const SeasonManagementPage: React.FC = () => {
         <div className="bg-surface shadow rounded-lg p-6">
           <h2 className="text-lg font-semibold text-content mb-2">Cierre de temporada</h2>
           <p className="text-sm text-content-muted mb-4">
-            {monitorData.closeSeasonBlockReason ??
+            {monitorData.seasonClosed
+              ? `La temporada ${selectedSeason} está cerrada. Sus coeficientes regionales ya están calculados.`
+              : monitorData.closeSeasonBlockReason ??
               'Las cuatro subtemporadas están cerradas. Al cerrar la temporada se calculan los coeficientes regionales de la siguiente.'}
           </p>
-          <button
-            type="button"
-            onClick={handleCloseSeason}
-            disabled={isClosingSeason || !!loadingSubseason || !!monitorData.closeSeasonBlockReason}
-            className="btn-primary inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isClosingSeason ? (
-              <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Lock className="h-4 w-4" aria-hidden="true" />
-            )}
-            {isClosingSeason ? 'Cerrando...' : 'Cerrar temporada'}
-          </button>
+          {!monitorData.seasonClosed && (
+            <button
+              type="button"
+              onClick={handleCloseSeason}
+              disabled={isClosingSeason || !!loadingSubseason || !!monitorData.closeSeasonBlockReason}
+              className="btn-primary inline-flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isClosingSeason ? (
+                <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Lock className="h-4 w-4" aria-hidden="true" />
+              )}
+              {isClosingSeason ? 'Cerrando...' : 'Cerrar temporada'}
+            </button>
+          )}
         </div>
       )}
 

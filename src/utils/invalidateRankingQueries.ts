@@ -12,9 +12,8 @@ const RANKING_QUERY_KEYS = [
   'regional-coefficients',
   'regional-coefficient-seasons',
   'admin-dashboard-stats',
-  'admin-dashboard-actions',
   'admin-dashboard-health',
-  'admin-dashboard-subseasons',
+  'panel-next-step',
 ]
 
 export const invalidateRankingQueries = (queryClient: QueryClient): void => {

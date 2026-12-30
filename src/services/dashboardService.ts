@@ -8,18 +8,14 @@ import { es } from 'date-fns/locale'
 import { supabase } from './supabaseService'
 import { homePageService } from './homePageService'
 import hybridRankingService from './hybridRankingService'
-import subseasonAdminService, { type SubseasonId } from './subseasonAdminService'
-import rankingStateService from './rankingStateService'
+import subseasonAdminService from './subseasonAdminService'
 import publishedSeasonsService from './publishedSeasonsService'
 import { getYearFromSeason } from '@/utils/tournamentUtils'
-import { SUBSEASON_NAMES } from '@/utils/subseasons'
 import type {
-  DashboardActionItem,
   DashboardActivityItem,
   DashboardHealth,
   DashboardStatChangeType,
   DashboardStats,
-  DashboardSubseasonStatus,
 } from '@/types'
 
 function formatChangeLabel(delta: number): { change: string; changeType: DashboardStatChangeType } {
@@ -148,7 +144,7 @@ async function countTournamentsForSeason(seasonYear: number): Promise<number> {
 export const dashboardService = {
   async getDashboardStats(): Promise<DashboardStats> {
     const [season, rankingSeason] = await Promise.all([
-      subseasonAdminService.getSeasonInProgress(),
+      subseasonAdminService.getWorkSeason(),
       hybridRankingService.getMostRecentSeason(),
     ])
     const seasonYear = getYearFromSeason(season)
@@ -247,41 +243,6 @@ export const dashboardService = {
       .slice(0, 6)
   },
 
-  async getActionableItems(): Promise<DashboardActionItem[]> {
-    const season = await subseasonAdminService.getSeasonInProgress()
-    const [monitorData, rankingState] = await Promise.all([
-      subseasonAdminService.getMonitorData(season),
-      rankingStateService.getRankingState(),
-    ])
-
-    const items: DashboardActionItem[] = []
-
-    if (rankingState.isDirty) {
-      items.push({
-        title: 'Ranking desactualizado',
-        description: rankingState.message ?? '',
-        href: '/admin/seasons',
-        priority: 'high',
-      })
-    }
-
-    const tournamentsWithoutResults = monitorData.flatTournaments.filter((t) => t.positionCount === 0)
-    if (tournamentsWithoutResults.length > 0) {
-      const first = tournamentsWithoutResults[0]
-      items.push({
-        title: 'Campeonatos sin resultados',
-        description:
-          tournamentsWithoutResults.length === 1
-            ? `${first.name} no tiene posiciones registradas`
-            : `${tournamentsWithoutResults.length} campeonatos sin posiciones registradas`,
-        href: `/admin/tournaments/${first.id}`,
-        priority: 'medium',
-      })
-    }
-
-    return items
-  },
-
   async getSystemHealth(): Promise<DashboardHealth> {
     const season = await hybridRankingService.getMostRecentSeason()
     const [monitorData, teamsWithRanking, mainStats, dbCheck] = await Promise.all([
@@ -302,19 +263,6 @@ export const dashboardService = {
       teamsWithRanking,
       totalTeamsInRanking: mainStats.totalTeams ?? 0,
     }
-  },
-
-  async getSubseasonStatus(): Promise<DashboardSubseasonStatus> {
-    const season = await subseasonAdminService.getSeasonInProgress()
-    const monitorData = await subseasonAdminService.getMonitorData(season)
-
-    const chips = ([1, 2, 3, 4] as SubseasonId[]).map((id) => ({
-      id,
-      label: SUBSEASON_NAMES[id],
-      closed: monitorData.subseasonClosed[id],
-    }))
-
-    return { season, chips }
   },
 }
 

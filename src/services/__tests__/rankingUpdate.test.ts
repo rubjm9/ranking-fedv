@@ -15,6 +15,7 @@ import publishedSeasonsService from '@/services/publishedSeasonsService'
 import rankingStateService from '@/services/rankingStateService'
 import rankingUpdateService from '@/services/rankingUpdateService'
 import seasonService from '@/services/seasonService'
+import subseasonAdminService from '@/services/subseasonAdminService'
 
 let tables: Record<string, any[]>
 const surfaces = (value: number) => Object.fromEntries(ALL_RANKING_SURFACES.map((s) => [`${s}_points`, value]))
@@ -114,6 +115,34 @@ describe('aviso «Ranking desactualizado»', () => {
 
     await rankingStateService.clearAll()
     expect((await rankingStateService.getRankingState()).isDirty).toBe(false)
+  })
+})
+
+describe('temporada en la que hay trabajo', () => {
+  it('no pasa a la siguiente hasta cerrar la anterior con sus coeficientes', async () => {
+    const calculatedAt = '2026-08-01T10:00:00.000Z'
+    tables.team_season_points.forEach((r) => (r.subseason_ranks_calculated_at = calculatedAt))
+    expect(await subseasonAdminService.getWorkSeason()).toBe('2025-26')
+
+    // Unos coeficientes anteriores al último cierre no valen como temporada cerrada.
+    tables.regional_coefficients = [{ season: '2025-26', appliedAt: '2026-03-01T10:00:00+00:00' }]
+    expect(await subseasonAdminService.getWorkSeason()).toBe('2025-26')
+
+    tables.regional_coefficients = [{ season: '2025-26', appliedAt: '2026-08-02T10:00:00+00:00' }]
+    expect(await subseasonAdminService.getWorkSeason()).toBe('2026-27')
+  })
+})
+
+describe('orden de las correcciones', () => {
+  it('no cierra la 2 con cambios sin recalcular en la 1', async () => {
+    await rankingUpdateService.closeSubseason('2026-27', 1)
+    await rankingStateService.markAfterEdit([beachMixed])
+    const blocked = await rankingUpdateService.closeSubseason('2026-27', 2)
+    expect(blocked.success).toBe(false)
+    expect(blocked.message).toContain('Playa mixto 2026-27')
+
+    await rankingUpdateService.closeSubseason('2026-27', 1)
+    expect((await rankingUpdateService.closeSubseason('2026-27', 2)).success).toBe(true)
   })
 })
 

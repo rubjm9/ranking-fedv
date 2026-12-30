@@ -375,15 +375,6 @@ export interface DashboardActivityItem {
   href: string;
 }
 
-export type DashboardActionPriority = 'high' | 'medium' | 'low';
-
-export interface DashboardActionItem {
-  title: string;
-  description: string;
-  href: string;
-  priority: DashboardActionPriority;
-}
-
 export interface DashboardHealth {
   dbConnected: boolean;
   lastRankingUpdate: string | null;
@@ -392,17 +383,6 @@ export interface DashboardHealth {
   currentSeason: string;
   teamsWithRanking: number;
   totalTeamsInRanking: number;
-}
-
-export interface DashboardSubseasonChip {
-  id: number;
-  label: string;
-  closed: boolean;
-}
-
-export interface DashboardSubseasonStatus {
-  season: string;
-  chips: DashboardSubseasonChip[];
 }
 
 export interface DashboardChart {

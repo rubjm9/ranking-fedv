@@ -35,6 +35,7 @@ export const createFakeSupabase = (tables: Record<string, Row[]>, maxRows = 1000
       eq: (c: string, v: unknown) => ((rows = rows.filter((r) => value(r, c) === v)), query),
       in: (c: string, v: unknown[]) => ((rows = rows.filter((r) => v.includes(value(r, c)))), query),
       gt: (c: string, v: number) => ((rows = rows.filter((r) => value(r, c) > v)), query),
+      not: (c: string, _op: 'is', v: unknown) => ((rows = rows.filter((r) => (value(r, c) ?? null) !== v)), query),
       order: (c: string, o?: { ascending?: boolean }) => (orders.push([c, o?.ascending ?? true]), query),
       range: (a: number, b: number) => ((range = [a, b]), query),
       limit: (n: number) => ((range = [0, n - 1]), query),
