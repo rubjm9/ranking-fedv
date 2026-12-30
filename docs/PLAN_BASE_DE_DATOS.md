@@ -58,13 +58,50 @@ Qué queda por hacer cuando Supabase esté conectado, y en qué orden. Escrito e
 
 ## Fase 5. Histórico fijo y cierre de temporada
 
-- [ ] **Foto fija de cada cierre:** guardar posición y puntos de cada equipo, también por modalidad, con la fecha y quién cerró. Ahora solo se guarda el total global, y un recálculo general puede cambiarlo.
+- [ ] **Foto fija de cada cierre:** guardar posición y puntos de cada equipo, también por modalidad, con la fecha y quién cerró. Ahora se guardan el total global y la posición por modalidad, pero no los puntos por modalidad ni quién cerró, y un recálculo puede cambiarlo todo.
 - [ ] **Estado de cada subtemporada y temporada:** abierta o cerrada, guardado de forma explícita. Ahora se deduce de si hay ranking guardado.
 - [ ] **Reabrir:** una acción aparte para corregir algo ya cerrado, que deje constancia del cambio.
 - [ ] **Arreglar «Cerrar temporada»:** ahora intenta escribir en columnas que no existen en la base de datos. Debe exigir las cuatro subtemporadas cerradas y dejar listos los coeficientes de la temporada siguiente.
 - [ ] **Coeficientes que falten:** avisar en lugar de aplicar 1,0 en silencio.
 - [ ] **Todo o nada:** que un cierre que falle a medias no deje datos a medio guardar.
-- [ ] **Detalles del panel:** las estadísticas de temporada salen vacías y los avisos de «subtemporada completa» no se generan nunca.
+- [ ] **Simplificar el panel:** ver el apartado siguiente.
+
+## Simplificar el panel
+
+Revisión hecha sobre el código. La mayor parte no depende de la base de datos y se puede adelantar.
+
+**Flujo que debería quedar**
+
+1. Meter los resultados de los campeonatos.
+2. Cerrar la subtemporada. Ese botón hace todos los cálculos necesarios.
+3. Al terminar las cuatro, cerrar la temporada.
+
+Para corregir algo ya cerrado quedaría una sola acción aparte, «Recalcular todo», pensada para casos excepcionales.
+
+**Botones repetidos**
+
+| Ahora | Qué pasa | Propuesta |
+| --- | --- | --- |
+| Cerrar subtemporada | Calcula puntos y ranking, pero no revisa los puntos de cada puesto ni quita el aviso «Ranking desactualizado», que empuja a pulsar la actualización completa | Que haga todo y quite el aviso si no queda nada pendiente |
+| Actualización inteligente | Repite los cálculos de todas las temporadas, incluidas las cerradas | Dejarla como «Recalcular todo», solo para administradores y con aviso |
+| Regenerar puntos (temporada) | Es una parte de la actualización inteligente | Quitar |
+| Reconstruir rankings | Es una parte de la actualización inteligente | Quitar |
+| Recalcular coeficientes, en Temporadas | Es una parte de la actualización inteligente | Quitar |
+| Recalcular coeficientes, en Regiones | Hace lo mismo para una sola temporada | Quitar cuando los cierres calculen los coeficientes |
+
+**Pantallas**
+
+- [ ] **Ranking:** el «Ranking actual» del panel está fijado a 2024-25 y las temporadas están escritas a mano. Corregirlo o enlazar al ranking público.
+- [ ] **Temporadas y ranking:** las estadísticas salen vacías. Arreglarlas o quitarlas.
+- [ ] **Importar/Exportar:** la pestaña de importación general solo dice «en desarrollo». Quitarla.
+- [ ] **Resultados sueltos:** hay tres pantallas antiguas para crear, editar e importar resultados a las que ya no enlaza nada, y la de importar no funciona. Los resultados se meten desde el campeonato. Quitarlas.
+- [ ] **Avisos:** el de ranking desactualizado sale dos veces en la misma página, y los de «subtemporada completa» no se generan nunca.
+- [ ] **Panel de inicio:** pide «Actualizar ranking» a los siete días aunque no haya cambios. Quitar ese aviso. Las subtemporadas aparecen como «CE1 playa» o «CE2 playa»; deberían llamarse playa mixto, playa open y women, césped mixto, y césped open y women.
+- [ ] **Regiones:** la ficha permite editar un coeficiente que el cálculo no usa. Quitarlo o conectarlo con el coeficiente por temporada y modalidad.
+
+**Código antiguo**
+
+- [ ] Quitar los restos de versiones anteriores que ya no usa ninguna pantalla: otro recálculo del ranking, otro cierre de temporada y servicios escritos para un servidor anterior.
 
 ## Fase 6. Segunda revisión completa
 
