@@ -36,12 +36,22 @@ import EmptyState from '@/components/ui/EmptyState'
 import RankingTableSkeleton from '@/components/ui/RankingTableSkeleton'
 import dynamicRankingService from '@/services/dynamicRankingService'
 import teamSeasonRankingsService from '@/services/teamSeasonRankingsService'
+import publishedSeasonsService from '@/services/publishedSeasonsService'
+import { fetchAllRows } from '@/utils/fetchAllRows'
+import { SEASON_WEIGHTS, type RankingSurface } from '@/utils/coefficientCalculator'
+import {
+  getRankingWindow,
+  getSeasonContribution,
+  resolveSurfaceReferenceSeason,
+  type PublishedSeasons,
+  type SeasonContribution,
+} from '@/utils/subseasons'
 import RankingTable from '@/components/ranking/RankingTable'
 import CollapsibleRows from '@/components/ranking/CollapsibleRows'
 import ShareButton from '@/components/ui/ShareButton'
 import { useMostRecentSeasons } from '@/hooks/useMostRecentSeasons'
 import { useViewMode } from '@/hooks/useViewMode'
-import { getRankingReferenceSeason, formatPoints, formatInteger, formatPercent } from '@/utils/rankingCalculations'
+import { formatPoints, formatInteger, formatPercent } from '@/utils/rankingCalculations'
 import { getTeamDisplayNameForCategory, TEAM_RANKING_NAME_SELECT } from '@/utils/teamNames'
 import { usePageMeta } from '@/hooks/usePageMeta'
 import { buildRankingPageDescription, buildRankingPageTitle } from '@/utils/seoTitles'
@@ -364,7 +374,7 @@ const ALL_RANKING_SURFACES = [
   'grass_women',
 ] as const
 
-const RANKING_COEFFICIENTS = [1.0, 0.8, 0.5, 0.2]
+const NO_PUBLISHED_SEASONS: PublishedSeasons = new Map()
 
 const getPreviousSeasonLabel = (season?: string | null) => {
   if (!season) return ''
@@ -504,49 +514,29 @@ const formatSeasonDisplay = (season: string) => {
   return year2 ? `${year1}/${year2}` : season
 }
 
-const getSeasonPointsForRanking = (team: any, season: string, rankingType: 'current' | 'historical' | 'clubs') => {
-  if (rankingType === 'clubs') {
-    const value = team.season_breakdown?.[season]
-    return typeof value === 'number' ? value : value?.base_points || 0
-  }
+const getSeasonPointsForRanking = (team: any, season: string) => {
   return team.season_breakdown?.[season]?.base_points || 0
 }
 
-const calculateTotalPointsForRanking = (
-  team: any,
-  seasons: string[],
-  rankingType: 'current' | 'historical' | 'clubs'
-) => {
-  if (rankingType === 'historical') {
-    return Object.values(team.season_breakdown || {}).reduce((sum: number, seasonData: any) => {
-      const points = typeof seasonData === 'number' ? seasonData : seasonData?.base_points || 0
-      return sum + points
-    }, 0)
-  }
+/** Puntos que aporta una temporada al total, ya con el peso de cada modalidad. */
+const getSeasonWeightedPoints = (team: any, season: string): number =>
+  team.season_breakdown?.[season]?.weighted_points || 0
 
-  return seasons.reduce((total, season, index) => {
-    const points = getSeasonPointsForRanking(team, season, rankingType)
-    const coefficient = RANKING_COEFFICIENTS[index] || 0
-    return total + points * coefficient
-  }, 0)
+const calculateTotalPointsForRanking = (team: any, rankingType: 'current' | 'historical' | 'clubs') => {
+  const field = rankingType === 'historical' ? 'base_points' : 'weighted_points'
+  return Object.values(team.season_breakdown || {}).reduce(
+    (sum: number, seasonData: any) => sum + (seasonData?.[field] || 0),
+    0
+  )
 }
 
-const recalculateRankingPoints = (
-  teams: any[],
-  referenceSeason: string,
-  rankingType: 'current' | 'historical' | 'clubs'
-) => {
+const recalculateRankingPoints = (teams: any[], rankingType: 'current' | 'historical' | 'clubs') => {
   if (!teams?.length) return []
-
-  const seasons =
-    rankingType === 'historical'
-      ? getAllAvailableSeasonsFromData(teams)
-      : getLastFourSeasonsFromData(teams, referenceSeason)
 
   return [...teams]
     .map((team) => ({
       ...team,
-      total_points: calculateTotalPointsForRanking(team, seasons, rankingType),
+      total_points: calculateTotalPointsForRanking(team, rankingType),
     }))
     .sort((a, b) => (b.total_points || 0) - (a.total_points || 0))
 }
@@ -565,7 +555,7 @@ const applyPositionChangesAfterSort = (
     return sortedCurrent.map((team) => ({ ...team, position_change: 0 }))
   }
 
-  const previousRecalculated = recalculateRankingPoints(previousTeams, previousReferenceSeason, rankingType)
+  const previousRecalculated = recalculateRankingPoints(previousTeams, rankingType)
   const previousPositionsMap = new Map(previousRecalculated.map((team, index) => [team.team_id, index + 1]))
 
   return sortedCurrent.map((team, index) => ({
@@ -658,10 +648,14 @@ const RankingPageNew: React.FC = () => {
 
   const { seasons: mostRecentSeasons, isLoading: isLoadingSeasons, getSeasonForCategory } = useMostRecentSeasons()
 
-  const defaultGeneralSeason = useMemo(
-    () => getRankingReferenceSeason(referenceSeason ?? mostRecentSeasons.global),
-    [referenceSeason, mostRecentSeasons.global]
-  )
+  const defaultGeneralSeason = referenceSeason ?? mostRecentSeasons.global
+
+  // Subtemporadas cerradas: de ellas depende el peso de cada modalidad.
+  const { data: publishedSeasons = NO_PUBLISHED_SEASONS } = useQuery({
+    queryKey: ['published-seasons'],
+    queryFn: () => publishedSeasonsService.getPublished(),
+    staleTime: 10 * 60 * 1000,
+  })
 
   const generalSeasonToUse = useMemo(() => {
     if (activeTab === 'general' && selectedSeasonForGeneralView) {
@@ -737,62 +731,29 @@ const RankingPageNew: React.FC = () => {
           // Obtener TODAS las temporadas disponibles para estos equipos (no solo las últimas 4)
           // Esto permite que el ranking histórico muestre todas las temporadas registradas
           const surfaces = ['beach_mixed', 'beach_open', 'beach_women', 'grass_mixed', 'grass_open', 'grass_women']
-          const { data: seasonPointsData } = await supabase
-            .from('team_season_points')
-            .select(`team_id, season, ${surfaces.map((s) => `${s}_points`).join(', ')}`)
-            .in(
-              'team_id',
-              optimizedData.map((d) => d.team_id)
-            )
-            .order('season', { ascending: false })
+          const seasonPointsData = await fetchAllRows<any>((from, to) =>
+            supabase
+              .from('team_season_points')
+              .select(`team_id, season, ${surfaces.map((s) => `${s}_points`).join(', ')}`)
+              .in(
+                'team_id',
+                optimizedData.map((d) => d.team_id)
+              )
+              .order('season', { ascending: false })
+              .order('team_id', { ascending: true })
+              .range(from, to)
+          )
 
-          // Construir season_breakdown para cada equipo (suma de todas las categorías)
-          // Obtener temporadas de referencia para calcular coeficientes
-          const referenceYear = parseInt(generalSeasonToUse.split('-')[0])
-          const referenceSeasons = [
-            generalSeasonToUse,
-            `${referenceYear - 1}-${String(referenceYear).slice(-2)}`,
-            `${referenceYear - 2}-${String(referenceYear - 1).slice(-2)}`,
-            `${referenceYear - 3}-${String(referenceYear - 2).slice(-2)}`,
-          ]
+          // Desglose por temporada (suma de todas las categorías). Cada
+          // modalidad pesa según si ya se ha cerrado en esta temporada.
+          const rankingWindow = getRankingWindow(surfaces, generalSeasonToUse, await publishedSeasonsService.getPublished())
+          const seasonBreakdownMap: Record<string, Record<string, SeasonContribution>> = {}
 
-          const seasonBreakdownMap: {
-            [teamId: string]: {
-              [season: string]: {
-                base_points: number
-                weighted_points: number
-                coefficient: number
-              }
-            }
-          } = {}
-
-          seasonPointsData?.forEach((row: any) => {
-            const teamId = row.team_id
-            const season = row.season
-
-            // Sumar puntos de todas las categorías
-            let totalBasePoints = 0
-            surfaces.forEach((surface) => {
-              totalBasePoints += row[`${surface}_points`] || 0
-            })
-
-            if (totalBasePoints <= 0) return
-
-            if (!seasonBreakdownMap[teamId]) {
-              seasonBreakdownMap[teamId] = {}
-            }
-
-            // Calcular coeficiente solo si la temporada está en las últimas 4 de referencia
-            // Para temporadas más antiguas, el coeficiente será 0 (no se aplica en ranking actual)
-            const refIndex = referenceSeasons.indexOf(season)
-            const coefficient = refIndex >= 0 ? [1.0, 0.8, 0.5, 0.2][refIndex] : 0
-            const weightedPoints = totalBasePoints * coefficient
-
-            seasonBreakdownMap[teamId][season] = {
-              base_points: totalBasePoints,
-              weighted_points: weightedPoints,
-              coefficient,
-            }
+          seasonPointsData.forEach((row) => {
+            const contribution = getSeasonContribution(row, surfaces, rankingWindow)
+            if (contribution.base_points <= 0) return
+            seasonBreakdownMap[row.team_id] ??= {}
+            seasonBreakdownMap[row.team_id][row.season] = contribution
           })
 
           // Transformar al formato esperado (position_change ya viene de la BD)
@@ -824,7 +785,7 @@ const RankingPageNew: React.FC = () => {
         [...ALL_RANKING_SURFACES] as any,
         previousSeason
       )
-      const recalculated = recalculateRankingPoints(enrichedFallback, generalSeasonToUse, 'current')
+      const recalculated = recalculateRankingPoints(enrichedFallback, 'current')
       return applyPositionChangesAfterSort(recalculated, previousData, previousSeason, 'current')
     },
     staleTime: 10 * 60 * 1000, // 10 minutos - datos pre-calculados
@@ -851,7 +812,7 @@ const RankingPageNew: React.FC = () => {
         hybridRankingService.getCombinedRanking(surfaces as any, previousSeason),
       ])
       const enriched = await enrichRankingDataWithLogos(currentData)
-      const recalculated = recalculateRankingPoints(enriched, generalSeasonToUse, 'current')
+      const recalculated = recalculateRankingPoints(enriched, 'current')
       return applyPositionChangesAfterSort(recalculated, previousData, previousSeason, 'current')
     },
     staleTime: 10 * 60 * 1000,
@@ -884,11 +845,16 @@ const RankingPageNew: React.FC = () => {
     // Si hay una temporada seleccionada manualmente en la vista detallada, usarla
     // Esto solo aplica cuando estamos en la vista detallada (no en summary o general)
     if (activeTab !== 'summary' && activeTab !== 'general' && selectedSeasonForDetailedView) {
-      return selectedSeasonForDetailedView
+      // Si la modalidad sigue abierta en esa temporada, cuenta la última cerrada.
+      return resolveSurfaceReferenceSeason(
+        selectedSurface as RankingSurface,
+        selectedSeasonForDetailedView,
+        publishedSeasons
+      )
     }
     // Si no, usar la temporada más reciente para la categoría
     return selectedCategorySeason
-  }, [selectedSeasonForDetailedView, selectedCategorySeason, activeTab])
+  }, [selectedSeasonForDetailedView, selectedCategorySeason, activeTab, selectedSurface, publishedSeasons])
 
   // Query para obtener datos de ranking por categoría
   // Query optimizada: usa datos pre-calculados con position_change incluido
@@ -919,15 +885,19 @@ const RankingPageNew: React.FC = () => {
         if (optimizedData && optimizedData.length > 0) {
           // Obtener TODAS las temporadas disponibles para estos equipos (no solo las últimas 4)
           // Esto permite que el ranking histórico muestre todas las temporadas registradas
-          const { data: seasonPointsData } = await supabase
-            .from('team_season_points')
-            .select(`team_id, season, ${selectedSurface}_points`)
-            .in(
-              'team_id',
-              optimizedData.map((d) => d.team_id)
-            )
-            .gt(`${selectedSurface}_points`, 0)
-            .order('season', { ascending: false })
+          const seasonPointsData = await fetchAllRows<any>((from, to) =>
+            supabase
+              .from('team_season_points')
+              .select(`team_id, season, ${selectedSurface}_points`)
+              .in(
+                'team_id',
+                optimizedData.map((d) => d.team_id)
+              )
+              .gt(`${selectedSurface}_points`, 0)
+              .order('season', { ascending: false })
+              .order('team_id', { ascending: true })
+              .range(from, to)
+          )
 
           // Construir season_breakdown para cada equipo
           // Primero, obtener todas las temporadas únicas ordenadas (más reciente primero)
@@ -1039,15 +1009,15 @@ const RankingPageNew: React.FC = () => {
       // tipo de error en vez de las filas.
       const pointsSelect: string = `team_id, season, ${selectedSurface}_points`
 
-      const { data: pointsData, error: pointsError } = await supabase
-        .from('team_season_points')
-        .select(pointsSelect)
-        .gt(`${selectedSurface}_points`, 0)
-        .order('season', { ascending: false })
-
-      if (pointsError) throw pointsError
-
-      const pointRows = (pointsData ?? []) as unknown as CategoryPointRow[]
+      const pointRows = await fetchAllRows<any>((from, to) =>
+        supabase
+          .from('team_season_points')
+          .select(pointsSelect)
+          .gt(`${selectedSurface}_points`, 0)
+          .order('season', { ascending: false })
+          .order('team_id', { ascending: true })
+          .range(from, to)
+      ) as CategoryPointRow[]
       if (pointRows.length === 0) return []
 
       const teamIds = Array.from(new Set(pointRows.map((row) => String(row.team_id))))
@@ -1368,7 +1338,7 @@ const RankingPageNew: React.FC = () => {
       } else {
         const baseRankingData = getRankingByType(rankingData, rankingTypeToUse)
         const allSeasons = getAllAvailableSeasons(rankingData)
-        const currentReferenceSeason = selectedSeasonForDetailedView || referenceSeason || allSeasons[0]
+        const currentReferenceSeason = seasonToUse || allSeasons[0]
 
         if (baseRankingData.length > 0 && currentReferenceSeason) {
           const calculateChanges =
@@ -1390,7 +1360,7 @@ const RankingPageNew: React.FC = () => {
     } else {
       setCategoryRankingWithChanges(null)
     }
-  }, [activeTab, rankingData, detailedViewMode, selectedSeasonForDetailedView, referenceSeason, selectedSurface])
+  }, [activeTab, rankingData, detailedViewMode, seasonToUse, selectedSurface])
 
   const getRankIcon = (position: number) => {
     if (position === 1) return <Trophy className="w-6 h-6 text-yellow-500" />
@@ -1653,7 +1623,7 @@ const RankingPageNew: React.FC = () => {
         .map(({ nombre: clubName, equipos: teams }) => {
           let totalClubPoints = 0
           let totalTournaments = 0
-          const allSeasons: { [key: string]: number } = {}
+          const allSeasons: Record<string, { base_points: number; weighted_points: number }> = {}
 
           const sortedTeams = [...teams].sort((a, b) => {
             const aEsFilial = clubDeEquipo.get(a.team_id)?.clubId !== a.team_id
@@ -1668,7 +1638,9 @@ const RankingPageNew: React.FC = () => {
             totalTournaments += team.tournaments_count || 0
 
             Object.entries(team.season_breakdown || {}).forEach(([season, seasonData]: [string, any]) => {
-              allSeasons[season] = (allSeasons[season] || 0) + seasonData.base_points
+              allSeasons[season] ??= { base_points: 0, weighted_points: 0 }
+              allSeasons[season].base_points += seasonData.base_points || 0
+              allSeasons[season].weighted_points += seasonData.weighted_points || 0
             })
           })
 
@@ -1798,7 +1770,7 @@ const RankingPageNew: React.FC = () => {
         .map(([clubName, teams]) => {
           let totalClubPoints = 0
           let totalTournaments = 0
-          const allSeasons: { [key: string]: number } = {}
+          const allSeasons: Record<string, { base_points: number; weighted_points: number }> = {}
 
           const sortedTeams = teams.sort((a, b) => {
             const aIsFilial = a.team_name.match(/\s+[B-E]$/)
@@ -1813,7 +1785,9 @@ const RankingPageNew: React.FC = () => {
             totalTournaments += team.tournaments_count || 0
 
             Object.entries(team.season_breakdown || {}).forEach(([season, seasonData]: [string, any]) => {
-              allSeasons[season] = (allSeasons[season] || 0) + seasonData.base_points
+              allSeasons[season] ??= { base_points: 0, weighted_points: 0 }
+              allSeasons[season].base_points += seasonData.base_points || 0
+              allSeasons[season].weighted_points += seasonData.weighted_points || 0
             })
           })
 
@@ -2569,16 +2543,16 @@ const RankingPageNew: React.FC = () => {
 
       if (columns.length === 0) return null
 
-      const { data: allSeasonData, error } = await supabase
-        .from('team_season_points')
-        .select(`team_id, ${columns.join(', ')}`)
+      const allSeasonData = await fetchAllRows<any>((from, to) =>
+        supabase
+          .from('team_season_points')
+          .select(`team_id, season, ${columns.join(', ')}`)
+          .order('season', { ascending: false })
+          .order('team_id', { ascending: true })
+          .range(from, to)
+      )
 
-      if (error) {
-        console.error('Error obteniendo datos históricos:', error)
-        return null
-      }
-
-      if (!allSeasonData || allSeasonData.length === 0) {
+      if (allSeasonData.length === 0) {
         console.warn('No hay datos históricos disponibles')
         return null
       }
@@ -2875,14 +2849,17 @@ const RankingPageNew: React.FC = () => {
       if (!columnName) return null
 
       // Obtener todos los registros de team_season_points para esta categoría
-      const { data: allSeasonPoints, error } = await supabase
-        .from('team_season_points')
-        .select(`team_id, ${columnName}`)
-        .gt(columnName, 0)
+      const allSeasonPoints = await fetchAllRows<any>((from, to) =>
+        supabase
+          .from('team_season_points')
+          .select(`team_id, season, ${columnName}`)
+          .gt(columnName, 0)
+          .order('season', { ascending: false })
+          .order('team_id', { ascending: true })
+          .range(from, to)
+      )
 
-      if (error) throw error
-
-      if (!allSeasonPoints || allSeasonPoints.length === 0) {
+      if (allSeasonPoints.length === 0) {
         return null
       }
 
@@ -3264,26 +3241,22 @@ const RankingPageNew: React.FC = () => {
       )
     }
 
-    const seasons =
-      rankingTypeToUse === 'historical'
-        ? allGeneralSeasons
-        : getLastFourSeasons(activeGeneralData || [], currentReferenceSeason)
-
-    const getSeasonPoints = (team: any, season: string) => getSeasonPointsForRanking(team, season, rankingTypeToUse)
-
     // El desglose por torneo debe cubrir exactamente lo que suma la celda.
     const modalidadesDeLaVistaGlobal =
       selectedCombinedType === 'all' ? TODAS_LAS_MODALIDADES : COMBINED_SURFACES[selectedCombinedType]
 
+    const rankingWindow = getRankingWindow(modalidadesDeLaVistaGlobal, currentReferenceSeason, publishedSeasons)
+    const seasons = rankingTypeToUse === 'historical' ? allGeneralSeasons : rankingWindow.seasons
+
     const rankingDataWithRecalculatedPoints =
       rankingTypeToUse === 'current'
         ? applyPositionChangesAfterSort(
-            recalculateRankingPoints(finalRankingData || [], currentReferenceSeason, 'current'),
+            recalculateRankingPoints(finalRankingData || [], 'current'),
             previousGeneralSeasonData || [],
             getPreviousSeasonLabel(currentReferenceSeason),
             'current'
           )
-        : recalculateRankingPoints(finalRankingData || [], currentReferenceSeason, rankingTypeToUse)
+        : recalculateRankingPoints(finalRankingData || [], rankingTypeToUse)
 
     if (!rankingDataWithRecalculatedPoints || rankingDataWithRecalculatedPoints.length === 0) {
       return (
@@ -3428,8 +3401,9 @@ const RankingPageNew: React.FC = () => {
             <RankingTable
               teams={rankingDataWithRecalculatedPoints?.slice(0, showAllResults || isCollapsing ? undefined : 10) || []}
               seasons={seasons}
-              coefficients={RANKING_COEFFICIENTS}
-              getSeasonPoints={getSeasonPoints}
+              coefficients={rankingWindow.weights}
+              getSeasonPoints={getSeasonPointsForRanking}
+              getSeasonWeightedPoints={getSeasonWeightedPoints}
               getRankIcon={getRankIcon}
               getChangeIcon={getChangeIcon}
               getChangeText={getChangeText}
@@ -3809,7 +3783,7 @@ const RankingPageNew: React.FC = () => {
     const allSeasons = getAllAvailableSeasons(rankingData || [])
 
     // Usar la temporada seleccionada o la más reciente por defecto
-    const currentReferenceSeason = selectedSeasonForDetailedView || referenceSeason || allSeasons[0]
+    const currentReferenceSeason = seasonToUse || allSeasons[0]
 
     // Usar datos con position_change calculado si están disponibles, sino usar baseRankingData
     const finalRankingData =
@@ -3821,43 +3795,11 @@ const RankingPageNew: React.FC = () => {
     const seasons =
       rankingTypeToUse === 'historical' ? allSeasons : getLastFourSeasons(rankingData || [], currentReferenceSeason)
 
-    // Coeficientes para cada temporada (1.0, 0.8, 0.5, 0.2)
-    const coefficients = [1.0, 0.8, 0.5, 0.2]
-
-    // Función para obtener puntos de una temporada específica
-    const getSeasonPoints = (team: any, season: string) => {
-      if (rankingTypeToUse === 'clubs') {
-        // Para ranking de clubes, los puntos ya están sumados en season_breakdown
-        return team.season_breakdown?.[season] || 0
-      } else {
-        // Para otros rankings, usar base_points
-        return team.season_breakdown?.[season]?.base_points || 0
-      }
-    }
-
-    // Función para calcular puntos totales basados en las temporadas seleccionadas
-    const calculateTotalPoints = (team: any) => {
-      if (rankingTypeToUse === 'historical') {
-        // Para ranking histórico, sumar todos los puntos sin coeficientes
-        return Object.values(team.season_breakdown || {}).reduce((sum: number, seasonData: any) => {
-          const points = typeof seasonData === 'number' ? seasonData : seasonData?.base_points || 0
-          return sum + points
-        }, 0)
-      }
-
-      // Para ranking actual o de clubes, usar las temporadas seleccionadas con coeficientes
-      return seasons.reduce((total, season, index) => {
-        const points = getSeasonPoints(team, season)
-        const coefficient = coefficients[index] || 0
-        return total + points * coefficient
-      }, 0)
-    }
-
     // Recalcular puntos totales para cada equipo basado en las temporadas seleccionadas
     const rankingDataWithRecalculatedPoints = finalRankingData
       ?.map((team) => ({
         ...team,
-        total_points: calculateTotalPoints(team),
+        total_points: calculateTotalPointsForRanking(team, rankingTypeToUse),
       }))
       .sort((a, b) => (b.total_points || 0) - (a.total_points || 0))
 
@@ -4009,8 +3951,9 @@ const RankingPageNew: React.FC = () => {
             <RankingTable
               teams={rankedTeamsWithPoints.slice(0, showAllResults || isCollapsing ? undefined : 10)}
               seasons={seasons}
-              coefficients={coefficients}
-              getSeasonPoints={getSeasonPoints}
+              coefficients={[...SEASON_WEIGHTS]}
+              getSeasonPoints={getSeasonPointsForRanking}
+              getSeasonWeightedPoints={getSeasonWeightedPoints}
               getRankIcon={getRankIcon}
               getChangeIcon={getChangeIcon}
               getChangeText={getChangeText}
@@ -4382,7 +4325,7 @@ const RankingPageNew: React.FC = () => {
     barSeasonValue = selectedSeasonForGeneralView || defaultGeneralSeason || referenceSeason || ''
   } else if (activeTab !== 'summary') {
     barSeasonOptions = getAllAvailableSeasons(rankingData || [])
-    barSeasonValue = selectedSeasonForDetailedView || referenceSeason || barSeasonOptions[0] || ''
+    barSeasonValue = seasonToUse || barSeasonOptions[0] || ''
   }
   const showSeasonSelect = detailedViewMode === 'ranking' || detailedViewMode === 'clubs'
 

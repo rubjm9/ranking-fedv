@@ -8,6 +8,17 @@ import { supabase } from './supabaseService'
 import seasonPointsService, { SurfacePointsMap } from './seasonPointsService'
 import { RankingEntry } from './rankingService'
 import teamSeasonRankingsService, { type Surface } from './teamSeasonRankingsService'
+import publishedSeasonsService from './publishedSeasonsService'
+import { fetchAllRows } from '@/utils/fetchAllRows'
+import type { RankingSurface } from '@/utils/coefficientCalculator'
+import {
+  getLatestPublishedSeason,
+  getRankingWindow,
+  getSeasonContribution,
+  isSurfaceClosed,
+  resolveSurfaceReferenceSeason,
+  type PublishedSeasons,
+} from '@/utils/subseasons'
 import {
   getTeamDisplayNameForCategory,
   TEAM_RANKING_NAME_SELECT,
@@ -19,26 +30,20 @@ const formatSeason = (year: number): string => {
   return `${year}-${nextYear}`
 }
 
-// Obtener coeficiente de antigüedad por temporada
-const getSeasonCoefficient = (season: string, referenceSeason: string): number => {
-  const referenceYear = parseInt(referenceSeason.split('-')[0])
-  const seasonYear = parseInt(season.split('-')[0])
-  const yearsDiff = referenceYear - seasonYear
-  
-  // Coeficientes de antigüedad basados en la temporada de referencia
-  switch (yearsDiff) {
-    case 0: return 1.0  // Temporada de referencia (completa)
-    case 1: return 0.8   // 1 año atrás
-    case 2: return 0.5    // 2 años atrás
-    case 3: return 0.2    // 3 años atrás
-    default: return 0.0  // Más de 3 años
+/** Si no se pueden leer los cierres, el ranking se muestra igualmente sin ellos. */
+const getPublishedOrEmpty = async (): Promise<PublishedSeasons> => {
+  try {
+    return await publishedSeasonsService.getPublished()
+  } catch (error) {
+    console.warn('⚠️ No se pudieron leer las subtemporadas cerradas:', error)
+    return new Map()
   }
 }
 
 const hybridRankingService = {
   /**
-   * Obtener la temporada más reciente
-   * Busca la temporada más reciente con datos en team_season_points
+   * Obtener la temporada más reciente con alguna subtemporada cerrada.
+   * Una temporada empezada pero sin cierres no cambia lo que ve el público.
    */
   getMostRecentSeason: async (): Promise<string> => {
     try {
@@ -46,7 +51,10 @@ const hybridRankingService = {
         throw new Error('Supabase no está configurado')
       }
 
-      // Obtener la temporada más reciente de team_season_points.
+      const latestPublished = getLatestPublishedSeason(await getPublishedOrEmpty())
+      if (latestPublished) return latestPublished
+
+      // Sin cierres guardados: la más reciente de team_season_points.
       // maybeSingle(): la tabla vacía es un caso previsto (hay fallback por
       // calendario) y con single() PostgREST devolvería 406 por 0 filas.
       const { data, error } = await supabase
@@ -96,14 +104,21 @@ const hybridRankingService = {
       }
 
       const pointsColumn = `${category}_points`
+      const published = await getPublishedOrEmpty()
+      const closedSeasons = [...published.keys()].filter((season) =>
+        isSurfaceClosed(category as RankingSurface, season, published)
+      )
 
       // Obtener la temporada más reciente que tenga datos para esta categoría.
       // maybeSingle(): una categoría sin puntos es normal y cae al global; con
       // single() PostgREST devolvería 406 por 0 filas.
-      const { data, error } = await supabase
+      let query = supabase
         .from('team_season_points')
         .select('season')
         .gt(pointsColumn, 0)
+      if (closedSeasons.length > 0) query = query.in('season', closedSeasons)
+
+      const { data, error } = await query
         .order('season', { ascending: false })
         .limit(1)
         .maybeSingle()
@@ -256,7 +271,7 @@ const hybridRankingService = {
    */
   getRankingFromSeasonPoints: async (
     surface: keyof SurfacePointsMap,
-    referenceSeason: string
+    requestedSeason: string
   ): Promise<RankingEntry[]> => {
     try {
       if (!supabase) {
@@ -264,6 +279,15 @@ const hybridRankingService = {
       }
 
       console.log(`📊 Calculando ranking de ${surface} desde team_season_points...`)
+
+      // Si la modalidad sigue abierta en esa temporada, cuenta la última cerrada.
+      const published = await getPublishedOrEmpty()
+      const referenceSeason = resolveSurfaceReferenceSeason(
+        surface as RankingSurface,
+        requestedSeason,
+        published
+      )
+      const window = getRankingWindow([surface], referenceSeason, published)
 
       // Obtener las últimas 4 temporadas
       const referenceYear = parseInt(referenceSeason.split('-')[0])
@@ -327,7 +351,7 @@ const hybridRankingService = {
         }
 
         // Calcular coeficiente y puntos ponderados
-        const coefficient = getSeasonCoefficient(season, referenceSeason)
+        const coefficient = window.weightOf(surface, season)
         const weightedPoints = basePoints * coefficient
 
         // Asignar a la temporada correspondiente
@@ -482,14 +506,10 @@ const hybridRankingService = {
 
       console.log(`📊 Calculando ranking combinado de [${surfaces.join(', ')}] desde team_season_points...`)
 
-      // Obtener las últimas 4 temporadas
-      const referenceYear = parseInt(referenceSeason.split('-')[0])
-      const seasons = [
-        referenceSeason,
-        formatSeason(referenceYear - 1),
-        formatSeason(referenceYear - 2),
-        formatSeason(referenceYear - 3)
-      ]
+      // Cada modalidad tiene su propia ventana de cuatro temporadas: con la
+      // temporada a medias, la unión de todas puede abarcar cinco.
+      const window = getRankingWindow(surfaces, referenceSeason, await getPublishedOrEmpty())
+      const { seasons } = window
 
       console.log(`📅 Temporadas a considerar: ${seasons.join(', ')}`)
 
@@ -497,19 +517,19 @@ const hybridRankingService = {
       const pointsColumns = surfaces.map(surf => `${surf}_points`).join(', ')
 
       // Obtener datos de team_season_points para estas temporadas
-      const { data: seasonData, error } = await supabase
-        .from('team_season_points')
-        .select(`
+      const seasonData = await fetchAllRows<any>((from, to) =>
+        supabase
+          .from('team_season_points')
+          .select(`
           team_id,
           season,
           ${pointsColumns}
         `)
-        .in('season', seasons)
-
-      if (error) {
-        console.error('❌ Error obteniendo datos de temporada:', error)
-        throw error
-      }
+          .in('season', seasons)
+          .order('season', { ascending: false })
+          .order('team_id', { ascending: true })
+          .range(from, to)
+      )
 
       console.log(`📦 Registros obtenidos: ${seasonData?.length || 0}`)
 
@@ -533,11 +553,11 @@ const hybridRankingService = {
         const teamId = row.team_id
         const season = row.season
 
-        // Sumar puntos de todas las superficies para esta temporada
-        let basePoints = 0
-        surfaces.forEach(surf => {
-          basePoints += row[`${surf}_points`] || 0
-        })
+        const {
+          base_points: basePoints,
+          weighted_points: weightedPoints,
+          coefficient,
+        } = getSeasonContribution(row, surfaces, window)
 
         if (basePoints === 0) return // Saltar si no hay puntos
 
@@ -551,10 +571,6 @@ const hybridRankingService = {
             season_breakdown: {}
           }
         }
-
-        // Calcular coeficiente y puntos ponderados
-        const coefficient = getSeasonCoefficient(season, referenceSeason)
-        const weightedPoints = basePoints * coefficient
 
         // Asignar a la temporada correspondiente
         if (season === seasons[0]) {

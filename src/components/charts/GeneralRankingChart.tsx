@@ -3,6 +3,8 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import dynamicRankingService from '@/services/dynamicRankingService'
 import { formatPoints, formatInteger } from '@/utils/rankingCalculations'
 import { useChartTheme } from '@/utils/chartTheme'
+import { getSubseasonEndDate, SUBSEASON_NAMES } from '@/utils/subseasons'
+import type { Subupdate } from '@/utils/coefficientCalculator'
 
 interface SubseasonDataPoint {
   date: string
@@ -12,21 +14,20 @@ interface SubseasonDataPoint {
   points: number
 }
 
-const SUBSEASON_LABELS = ['Playa Mixto', 'Playa Open/Women', 'Césped Mixto', 'Final']
+const SUBSEASONS: Subupdate[] = [1, 2, 3, 4]
 
 function flattenHistory(historyData: any[]): any[] {
   const processed: any[] = []
   historyData.forEach(point => {
-    const baseYear = new Date(point.date).getFullYear()
-    const subupdates = [point.subupdate1, point.subupdate2, point.subupdate3, point.subupdate4]
-    subupdates.forEach((subupdate: any, index: number) => {
+    SUBSEASONS.forEach(subseason => {
+      const subupdate = point[`subupdate${subseason}`]
       if (subupdate && subupdate.rank != null) {
-        const dateStr = `${baseYear}-${(3 * index + 3).toString().padStart(2, '0')}-01`
+        const date = getSubseasonEndDate(point.season, subseason)
         processed.push({
-          date: dateStr,
-          displayDate: new Date(dateStr).toLocaleDateString('es-ES', { month: 'short', year: '2-digit' }),
+          date,
+          displayDate: new Date(date).toLocaleDateString('es-ES', { month: 'short', year: '2-digit' }),
           season: point.season,
-          subseasonLabel: SUBSEASON_LABELS[index],
+          subseasonLabel: `${SUBSEASON_NAMES[subseason]} ${point.season}`,
           rank: subupdate.rank,
           points: subupdate.points ?? 0
         })

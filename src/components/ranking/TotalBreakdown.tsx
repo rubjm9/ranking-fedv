@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { formatPoints } from '@/utils/rankingCalculations'
 import { useHasHover } from '@/hooks/useHasHover'
 import { cn } from '@/utils/cn'
+import { formatWeight, type SeasonWeight } from '@/utils/subseasons'
 
 const ANCHO = 300
 const MARGEN = 8
@@ -12,9 +13,11 @@ const RETARDO_CIERRE = 180
 interface TotalBreakdownProps {
   teamName: string
   seasons: string[]
-  coefficients: number[]
+  coefficients: SeasonWeight[]
   /** Puntos base del equipo en cada temporada. */
   getSeasonPoints: (season: string) => number
+  /** Puntos que aporta cada temporada, ya ponderados. */
+  getSeasonWeightedPoints: (season: string) => number
   total: number
   /** En el ranking histórico no se aplica ponderación temporal. */
   weighted?: boolean
@@ -33,6 +36,7 @@ const TotalBreakdown: React.FC<TotalBreakdownProps> = ({
   seasons,
   coefficients,
   getSeasonPoints,
+  getSeasonWeightedPoints,
   total,
   weighted = true,
   className,
@@ -118,8 +122,12 @@ const TotalBreakdown: React.FC<TotalBreakdownProps> = ({
 
   const filas = seasons.map((season, i) => {
     const base = getSeasonPoints(season) || 0
-    const coef = weighted ? (coefficients[i] ?? 0) : 1
-    return { season, base, coef, aporta: base * coef }
+    return {
+      season,
+      base,
+      peso: formatWeight(coefficients[i] ?? 0),
+      aporta: weighted ? getSeasonWeightedPoints(season) : base,
+    }
   })
   const suma = filas.reduce((s, f) => s + f.aporta, 0)
   const descuadre = Math.abs(suma - total) > 0.01
@@ -214,8 +222,8 @@ const TotalBreakdown: React.FC<TotalBreakdownProps> = ({
                       {formatPoints(f.base)}
                     </td>
                     {weighted && (
-                      <td className="px-1 py-2 text-right tabular-nums text-content-subtle">
-                        ×{f.coef}
+                      <td className="whitespace-nowrap px-1 py-2 text-right tabular-nums text-content-subtle">
+                        {f.peso}
                       </td>
                     )}
                     <td className="px-3 py-2 text-right font-semibold tabular-nums text-content">

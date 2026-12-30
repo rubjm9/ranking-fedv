@@ -192,9 +192,9 @@ const RegionDetailPage: React.FC = () => {
     de las anteriores, ponderados) y los coeficientes que aplican a sus
     regionales, calculados con datos hasta la temporada anterior.
 
-    Por defecto, la temporada en curso, con la misma regla que /ranking
-    (getRankingReferenceSeason), para que la posición nacional de esta tabla
-    coincida con la de /ranking/general.
+    Por defecto, la temporada en curso del calendario, porque son sus
+    coeficientes los que aplican ahora. La posición nacional coincide con la de
+    /ranking/general: lo que aún no se ha cerrado cuenta como en la anterior.
   */
   const { data: currentSeason } = useQuery({
     queryKey: ['ranking-reference-season'],

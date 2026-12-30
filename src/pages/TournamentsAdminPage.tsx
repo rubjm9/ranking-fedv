@@ -18,6 +18,7 @@ import TableSkeleton from '@/components/ui/TableSkeleton'
 import TableColumnFilter from '@/components/ui/TableColumnFilter'
 import AdminPageHeader from '@/components/layout/AdminPageHeader'
 import { generateSeasons } from '../utils/tournamentUtils'
+import { fetchAllRows } from '../utils/fetchAllRows'
 
 const filterSelectClass =
   'h-7 w-full min-w-[5.5rem] rounded-md border border-line bg-surface px-2 text-xs text-content-muted focus:border-primary-400 focus:outline-none focus:ring-1 focus:ring-primary-400'
@@ -65,14 +66,14 @@ const TournamentsAdminPage: React.FC = () => {
   // Obtener posiciones para determinar qué torneos tienen resultados
   const { data: positionsData } = useQuery({
     queryKey: ['positions'],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('positions')
-        .select('tournamentId')
-      
-      if (error) throw error
-      return data
-    }
+    queryFn: () =>
+      fetchAllRows<{ tournamentId: string }>((from, to) =>
+        supabase
+          .from('positions')
+          .select('id, tournamentId')
+          .order('id', { ascending: true })
+          .range(from, to)
+      )
   })
 
   // Mutación para eliminar torneo

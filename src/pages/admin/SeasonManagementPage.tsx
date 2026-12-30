@@ -143,6 +143,23 @@ const SeasonManagementPage: React.FC = () => {
     const block = monitorData?.subseasons.find(s => s.id === subseason)
     if (!block) return
 
+    const blockReason = await teamSeasonRankingsService
+      .getCloseBlockReason(selectedSeason, subseason)
+      .catch(() => 'No se ha podido comprobar qué subtemporadas están cerradas. Inténtalo de nuevo.')
+    if (blockReason) {
+      toast.error(blockReason)
+      return
+    }
+
+    if (
+      !block.tournaments.some(t => t.hasPositions) &&
+      !window.confirm(
+        `No hay ningún resultado de ${block.label} en ${selectedSeason}. Si continúas, contará como una temporada sin puntos. ¿Continuar?`
+      )
+    ) {
+      return
+    }
+
     const ce1OrCe2WithoutPositions = block.tournaments.filter(
       t => (t.type === 'CE1' || t.type === 'CE2') && !t.hasPositions
     )
@@ -174,7 +191,7 @@ const SeasonManagementPage: React.FC = () => {
         return
       }
 
-      const globalResult = await teamSeasonRankingsService.calculateSeasonRankings(selectedSeason)
+      const globalResult = await teamSeasonRankingsService.closeSubseason(selectedSeason, subseason)
       if (!globalResult.success) {
         toast.error(globalResult.message)
         return
@@ -188,6 +205,9 @@ const SeasonManagementPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['subseason-monitor', selectedSeason] })
       queryClient.invalidateQueries({ queryKey: ['ranking-optimized'] })
       queryClient.invalidateQueries({ queryKey: ['general-ranking-optimized'] })
+      queryClient.invalidateQueries({ queryKey: ['most-recent-season'] })
+      queryClient.invalidateQueries({ queryKey: ['most-recent-seasons-all'] })
+      queryClient.invalidateQueries({ queryKey: ['published-seasons'] })
     } catch (err: any) {
       toast.error(err?.message || 'Error al procesar')
     } finally {

@@ -1,4 +1,5 @@
 import { supabase } from './supabaseService'
+import { fetchAllRows } from '@/utils/fetchAllRows'
 import { 
   calculateRegionalCoefficient, 
   DEFAULT_REGIONAL_CONFIG,
@@ -271,19 +272,20 @@ const seasonService = {
       const { temporalWeightByYear, windowYears } = buildWindowYears(season)
       const windowYearList = windowYears.map(w => w.year)
 
-      const { data: positions, error: positionsError } = await supabase
-        .from('positions')
-        .select(`
+      const positions = await fetchAllRows<unknown>((from, to) =>
+        supabase
+          .from('positions')
+          .select(`
+          id,
           points,
           tournaments:tournamentId!inner(year, type, surface, category),
           teams:teamId!inner(id, regionId)
         `)
-        .in('tournaments.type', ['CE1', 'CE2'])
-        .in('tournaments.year', windowYearList)
-
-      if (positionsError) {
-        console.warn(`⚠️ Sin datos de posiciones para desglose de ${season}:`, positionsError.message)
-      }
+          .in('tournaments.type', ['CE1', 'CE2'])
+          .in('tournaments.year', windowYearList)
+          .order('id', { ascending: true })
+          .range(from, to)
+      )
 
       const regionPts: Record<string, Record<string, number>> = {}
       const regionYearPts: Record<string, Record<string, Record<number, number>>> = {}
@@ -295,7 +297,7 @@ const seasonService = {
         )
       })
 
-      ;(positions || []).forEach(row => {
+      positions.forEach(row => {
         const tournament = (row as { tournaments?: { year: number; surface: string; category: string } }).tournaments
         const regionIdRow = (row as { teams?: { regionId: string } }).teams?.regionId
         if (!tournament || !regionIdRow || !regionPts[regionIdRow]) return
@@ -760,16 +762,41 @@ const seasonService = {
       return { season, calculated: 0, saved: 0, failed: 0, errors }
     }
 
-    const rows = coefficients.map(c => ({
-      id: c.id,
-      regionId: c.regionId,
-      season: c.season,
-      modality: c.modality,
-      coefficient: c.coefficient,
-      isManualOverride: false,
-      calculatedValue: c.calculatedValue,
-      appliedAt: c.appliedAt,
-    }))
+    // Los ajustes manuales mandan sobre el cálculo. Si no se pueden leer no se
+    // guarda nada: mejor avisar que borrarlos.
+    const { data: overrides, error: overridesError } = await supabase
+      .from('regional_coefficients')
+      .select('regionId, modality, coefficient')
+      .eq('season', season)
+      .eq('isManualOverride', true)
+
+    if (overridesError) {
+      return {
+        season,
+        calculated: coefficients.length,
+        saved: 0,
+        failed: coefficients.length,
+        errors: [overridesError.message],
+      }
+    }
+
+    const manualValues = new Map<string, number>(
+      (overrides || []).map(o => [`${o.regionId}-${o.modality}`, o.coefficient])
+    )
+
+    const rows = coefficients.map(c => {
+      const manual = manualValues.get(`${c.regionId}-${c.modality}`)
+      return {
+        id: c.id,
+        regionId: c.regionId,
+        season: c.season,
+        modality: c.modality,
+        coefficient: manual ?? c.coefficient,
+        isManualOverride: manual !== undefined,
+        calculatedValue: c.calculatedValue,
+        appliedAt: c.appliedAt,
+      }
+    })
 
     const { error: upsertError } = await supabase
       .from('regional_coefficients')

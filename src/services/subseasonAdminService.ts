@@ -4,7 +4,9 @@
  */
 
 import { supabase } from './supabaseService'
+import publishedSeasonsService from './publishedSeasonsService'
 import { getYearFromSeason } from '@/utils/tournamentUtils'
+import { SUBSEASON_NAMES } from '@/utils/subseasons'
 
 export type SubseasonId = 1 | 2 | 3 | 4
 
@@ -70,13 +72,6 @@ export interface SubseasonMonitorData {
   hasBeenClosed: boolean
   /** Por subtemporada: si ya se han calculado rankings (muestra "Recalcular" en ese botón) */
   subseasonClosed: Record<SubseasonId, boolean>
-}
-
-const SUBSEASON_LABELS: Record<SubseasonId, string> = {
-  1: 'Playa mixto',
-  2: 'Playa open/women',
-  3: 'Césped mixto',
-  4: 'Césped open/women'
 }
 
 /**
@@ -259,7 +254,7 @@ const subseasonAdminService = {
 
     const subseasons: SubseasonBlock[] = [1, 2, 3, 4].map(id => ({
       id: id as SubseasonId,
-      label: SUBSEASON_LABELS[id as SubseasonId],
+      label: SUBSEASON_NAMES[id as SubseasonId],
       tournaments: bySubseason[id as SubseasonId] || []
     }))
 
@@ -267,20 +262,12 @@ const subseasonAdminService = {
     const { lastUpdated, lastRankingRebuild, lastPointsUpdate } = timestampInfo
     const hasBeenClosed = Boolean(lastRankingRebuild || lastPointsUpdate)
 
-    const subseasonClosed: Record<SubseasonId, boolean> = { 1: false, 2: false, 3: false, 4: false }
-    const { data: pointsRows } = await supabase
-      .from('team_season_points')
-      .select(
-        'subseason_1_beach_mixed_rank, subseason_2_beach_open_rank, subseason_2_beach_women_rank, subseason_3_grass_mixed_rank, subseason_4_grass_open_rank, subseason_4_grass_women_rank'
-      )
-      .eq('season', season)
-      .limit(100)
-
-    if (pointsRows?.length) {
-      subseasonClosed[1] = pointsRows.some((r: any) => r.subseason_1_beach_mixed_rank != null)
-      subseasonClosed[2] = pointsRows.some((r: any) => r.subseason_2_beach_open_rank != null || r.subseason_2_beach_women_rank != null)
-      subseasonClosed[3] = pointsRows.some((r: any) => r.subseason_3_grass_mixed_rank != null)
-      subseasonClosed[4] = pointsRows.some((r: any) => r.subseason_4_grass_open_rank != null || r.subseason_4_grass_women_rank != null)
+    const lastClosed = (await publishedSeasonsService.getPublished({ fresh: true })).get(season) ?? 0
+    const subseasonClosed: Record<SubseasonId, boolean> = {
+      1: lastClosed >= 1,
+      2: lastClosed >= 2,
+      3: lastClosed >= 3,
+      4: lastClosed >= 4,
     }
 
     return {

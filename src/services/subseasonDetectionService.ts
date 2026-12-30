@@ -254,7 +254,7 @@ class SubseasonDetectionService {
           {
             season: currentSeason,
             subseason,
-            actionUrl: '/admin/season-management',
+            actionUrl: '/admin/seasons',
             actionLabel: 'Consolidar subtemporada',
             metadata: {
               categories: statuses.map(s => ({
@@ -285,7 +285,7 @@ class SubseasonDetectionService {
         `Revisa y cierra la temporada para consolidar todos los rankings.`,
         {
           season: currentSeason,
-          actionUrl: '/admin/season-management',
+          actionUrl: '/admin/seasons',
           actionLabel: 'Cerrar temporada',
           metadata: {
             subseasonsComplete: status.subseasonsComplete,

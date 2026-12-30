@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import {
   nationalCurvePoints,
   regionalCurvePoints,
@@ -7,6 +7,7 @@ import {
   getOffsetForTournament,
   generateDefaultPositions,
   isTournamentFinished,
+  getCurrentSeasonValue,
 } from '../tournamentUtils'
 
 describe('nationalCurvePoints (85% puestos 1-8, 90% resto, ancla 1000)', () => {
@@ -102,5 +103,20 @@ describe('isTournamentFinished', () => {
 
   it('considera en curso si no hay fecha de fin ni flag', () => {
     expect(isTournamentFinished({})).toBe(false)
+  })
+})
+
+describe('getCurrentSeasonValue', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it.each([
+    ['2026-09-14', '2025-26'],
+    ['2026-09-15', '2026-27'],
+    ['2026-10-01', '2026-27'],
+    ['2026-12-05', '2026-27'],
+    ['2027-01-20', '2026-27'],
+  ])('el %s la temporada en curso es %s', (day, season) => {
+    vi.useFakeTimers({ now: new Date(`${day}T12:00:00`) })
+    expect(getCurrentSeasonValue()).toBe(season)
   })
 })

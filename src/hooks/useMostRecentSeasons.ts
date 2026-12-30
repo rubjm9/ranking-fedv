@@ -5,6 +5,8 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/services/supabaseService'
+import publishedSeasonsService from '@/services/publishedSeasonsService'
+import { getLatestPublishedSeason, isSurfaceClosed, type PublishedSeasons } from '@/utils/subseasons'
 
 export interface SeasonsByCategory {
   global: string | null
@@ -84,14 +86,22 @@ const fetchMostRecentSeasons = async (): Promise<SeasonsByCategory> => {
     grass_women: null
   }
 
+  // Solo cuentan las subtemporadas cerradas: una temporada empezada pero sin
+  // cierres no debe cambiar lo que ve el público. Si no se pueden leer los
+  // cierres, se usa la última temporada con datos.
+  const published = await publishedSeasonsService
+    .getPublished()
+    .catch((): PublishedSeasons => new Map())
+
   // La temporada más reciente para el ranking global
-  seasonsByCategory.global = data[0]?.season || null
+  seasonsByCategory.global = getLatestPublishedSeason(published) ?? data[0]?.season ?? null
 
   // Para cada categoría, encontrar la temporada más reciente con datos
   for (const category of CATEGORIES) {
     const pointsColumn = `${category}_points` as keyof typeof data[0]
     
     for (const row of data) {
+      if (published.size > 0 && !isSurfaceClosed(category, row.season, published)) continue
       const points = row[pointsColumn]
       if (points && (typeof points === 'number' ? points > 0 : parseFloat(points) > 0)) {
         seasonsByCategory[category] = row.season

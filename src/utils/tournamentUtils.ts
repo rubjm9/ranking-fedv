@@ -26,17 +26,17 @@ export interface PositionRow {
   points: number
 }
 
+/** La temporada que empieza en el año de `date` arranca el 15 de septiembre. */
+const hasSeasonStarted = (date: Date): boolean =>
+  date >= new Date(date.getFullYear(), 8, 15)
+
 // Generar temporadas desde 2016/17 hasta la actual
 export const generateSeasons = (): Season[] => {
   const seasons: Season[] = []
   const currentDate = new Date()
   const currentYear = currentDate.getFullYear()
-  const currentMonth = currentDate.getMonth() + 1 // Enero = 1
-  
-  // Una nueva temporada comienza el 15 de septiembre
-  const isNewSeasonAvailable = currentMonth >= 9 && currentDate.getDate() >= 15
-  
-  const endYear = isNewSeasonAvailable ? currentYear + 1 : currentYear
+
+  const endYear = hasSeasonStarted(currentDate) ? currentYear + 1 : currentYear
   
   for (let year = 2016; year <= endYear; year++) {
     const startYear = year
@@ -59,9 +59,7 @@ export const generateSeasons = (): Season[] => {
 export const getCurrentSeasonValue = (): string => {
   const currentDate = new Date()
   const currentYear = currentDate.getFullYear()
-  const currentMonth = currentDate.getMonth() + 1
-  const isNewSeasonAvailable = currentMonth >= 9 && currentDate.getDate() >= 15
-  const startYear = isNewSeasonAvailable ? currentYear : currentYear - 1
+  const startYear = hasSeasonStarted(currentDate) ? currentYear : currentYear - 1
   return `${startYear}-${(startYear + 1).toString().slice(-2)}`
 }
 

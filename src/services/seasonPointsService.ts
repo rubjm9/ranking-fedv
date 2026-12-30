@@ -4,8 +4,8 @@
  */
 
 import { supabase } from './supabaseService'
-import teamSeasonRankingsService from './teamSeasonRankingsService'
 import seasonService from './seasonService'
+import { fetchAllRows } from '@/utils/fetchAllRows'
 import { getPointsForPosition, getOffsetForTournament } from '@/utils/tournamentUtils'
 
 export interface SeasonPoints {
@@ -79,16 +79,18 @@ const seasonPointsService = {
       })
       console.log(`📊 Coeficientes regionales (base ${prevSeason}): ${regionalCoeffMap.size} entradas`)
 
-      // Construir query de posiciones
-      let query = supabase
-        .from('positions')
-        .select(`
+      // `!inner` es necesario para que el filtro por año descarte posiciones de
+      // otras temporadas; sin él solo vacía el torneo embebido y llegan todas.
+      const positions = await fetchAllRows<any>((from, to) => {
+        const query = supabase
+          .from('positions')
+          .select(`
           id,
           position,
           points,
           teamId,
           tournamentId,
-          tournaments:tournamentId(
+          tournaments:tournamentId!inner(
             id,
             name,
             year,
@@ -102,20 +104,14 @@ const seasonPointsService = {
             regionId
           )
         `)
-        .eq('tournaments.year', seasonYear)
+          .eq('tournaments.year', seasonYear)
+          .order('id', { ascending: true })
+          .range(from, to)
 
-      if (teamId) {
-        query = query.eq('teamId', teamId)
-      }
+        return teamId ? query.eq('teamId', teamId) : query
+      })
 
-      const { data: positions, error: positionsError } = await query
-
-      if (positionsError) {
-        console.error('❌ Error obteniendo posiciones:', positionsError)
-        throw positionsError
-      }
-
-      if (!positions || positions.length === 0) {
+      if (positions.length === 0) {
         console.log('⚠️ No hay posiciones para esta temporada')
         return { success: true, message: 'No hay posiciones para procesar', updated: 0 }
       }
@@ -387,17 +383,17 @@ const seasonPointsService = {
         throw tournamentsError
       }
 
-      const { data: allPositions, error: allPositionsError } = await supabase
-        .from('positions')
-        .select('tournamentId')
-
-      if (allPositionsError) {
-        throw allPositionsError
-      }
+      const allPositions = await fetchAllRows<{ tournamentId: string }>((from, to) =>
+        supabase
+          .from('positions')
+          .select('id, tournamentId')
+          .order('id', { ascending: true })
+          .range(from, to)
+      )
 
       const ce1PositionCounts = new Map<string, number>()
-      for (const pos of allPositions || []) {
-        const tid = pos.tournamentId as string
+      for (const pos of allPositions) {
+        const tid = pos.tournamentId
         ce1PositionCounts.set(tid, (ce1PositionCounts.get(tid) ?? 0) + 1)
       }
 
@@ -506,9 +502,15 @@ const seasonPointsService = {
       console.log(`📅 Temporadas encontradas: ${seasons.join(', ')}`)
 
       // Calcular cada temporada
+      const failures: string[] = []
       for (const season of seasons) {
         console.log(`\n⏳ Procesando temporada ${season}...`)
-        await seasonPointsService.calculateAndSaveSeasonPoints(season)
+        const result = await seasonPointsService.calculateAndSaveSeasonPoints(season)
+        if (!result.success) failures.push(`${season}: ${result.message}`)
+      }
+
+      if (failures.length > 0) {
+        throw new Error(`No se pudieron regenerar todas las temporadas (${failures.join('; ')})`)
       }
 
       console.log('\n✅ Regeneración completa exitosa')
@@ -530,38 +532,8 @@ const seasonPointsService = {
   },
 
   /**
-   * Recalcular rankings después de actualizar puntos de una temporada
-   * Esta función actúa como trigger para mantener team_season_rankings actualizado
-   */
-  recalculateRankingsForSeason: async (season: string): Promise<{ success: boolean; message: string }> => {
-    try {
-      console.log(`🔄 Recalculando rankings para temporada ${season}...`)
-      
-      const result = await teamSeasonRankingsService.calculateSeasonRankings(season)
-      
-      if (result.success) {
-        console.log(`✅ Rankings actualizados: ${result.updated} equipos`)
-      } else {
-        console.error(`❌ Error actualizando rankings: ${result.message}`)
-      }
-      
-      return {
-        success: result.success,
-        message: result.message
-      }
-    } catch (error: any) {
-      console.error('❌ Error recalculando rankings:', error)
-      return {
-        success: false,
-        message: error.message || 'Error desconocido'
-      }
-    }
-  },
-
-  /**
-   * @deprecated Esta función ya no se usa. Los rankings ahora se calculan en teamSeasonRankingsService
-   * Calcular rankings por subtemporada para una temporada específica
-   * Se ejecuta cuando se completa un torneo de 1ª división
+   * Guarda en `team_season_points` el puesto de cada equipo en las modalidades de
+   * la subtemporada. Es uno de los pasos del cierre de subtemporada.
    */
   calculateSubseasonRankings: async (
     season: string,

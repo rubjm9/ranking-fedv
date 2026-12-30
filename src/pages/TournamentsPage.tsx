@@ -15,6 +15,7 @@ import TableColumnFilter from '@/components/ui/TableColumnFilter'
 import TournamentCategoryIcon from '@/components/ui/TournamentCategoryIcon'
 import { tournamentsService, getTournamentPublicUrl } from '@/services/apiService'
 import { supabase } from '@/services/supabaseService'
+import { fetchAllRows } from '@/utils/fetchAllRows'
 import { usePageMeta } from '@/hooks/usePageMeta'
 import { useUrlState, useUrlDebouncedState, useUrlBatch } from '@/hooks/useUrlState'
 
@@ -52,11 +53,13 @@ const TournamentsPage = () => {
     queryKey: ['tournaments-positions-stats'],
     queryFn: async () => {
       if (!supabase) return { competingTeams: 0, totalPoints: 0 }
-      const { data, error: positionsError } = await supabase
-        .from('positions')
-        .select('teamId, points')
-      if (positionsError) throw positionsError
-      const rows = data || []
+      const rows = await fetchAllRows<{ teamId: string; points: number }>((from, to) =>
+        supabase
+          .from('positions')
+          .select('id, teamId, points')
+          .order('id', { ascending: true })
+          .range(from, to)
+      )
       return {
         competingTeams: new Set(rows.map((row) => row.teamId).filter(Boolean)).size,
         totalPoints: rows.reduce((sum, row) => sum + (Number(row.points) || 0), 0),

@@ -11,12 +11,15 @@ import { getTeamCityLabel } from '@/utils/teamNames'
 import { formatSeason } from '@/utils/format'
 import { useStaggerChildren } from '@/lib/motion'
 import { cn } from '@/utils/cn'
+import { formatWeight, type SeasonWeight } from '@/utils/subseasons'
 
 interface RankingTableProps {
   teams: any[]
   seasons: string[]
-  coefficients: number[]
+  coefficients: SeasonWeight[]
   getSeasonPoints: (team: any, season: string) => number
+  /** Puntos que aporta cada temporada al total, ya ponderados. */
+  getSeasonWeightedPoints: (team: any, season: string) => number
   /** Se mantiene por compatibilidad; la posición se dibuja con `PositionMark`. */
   getRankIcon?: (position: number) => React.ReactNode
   getChangeIcon?: (change: number) => React.ReactNode
@@ -27,7 +30,10 @@ interface RankingTableProps {
   modalities: string[]
 }
 
-const weightLabel = (w: number) => `×${String(w).replace('.', ',')}`
+const weightTitle = (weight: SeasonWeight) =>
+  typeof weight === 'number'
+    ? `Peso temporal: los puntos de esta temporada cuentan al ${Math.round(weight * 100)} %`
+    : `Peso temporal según la modalidad: del ${Math.round(weight.min * 100)} al ${Math.round(weight.max * 100)} %. Cada una avanza al cerrarse su subtemporada`
 
 /**
  * Tabla del ranking, compartida por la vista global y las de modalidad.
@@ -38,6 +44,7 @@ const RankingTable: React.FC<RankingTableProps> = ({
   seasons,
   coefficients,
   getSeasonPoints,
+  getSeasonWeightedPoints,
   getRankIcon,
   getChangeIcon,
   getChangeText,
@@ -62,6 +69,7 @@ const RankingTable: React.FC<RankingTableProps> = ({
           teams={teams}
           seasons={seasons}
           getSeasonPoints={getSeasonPoints}
+          getSeasonWeightedPoints={getSeasonWeightedPoints}
           getRankIcon={getRankIcon}
           getChangeIcon={getChangeIcon}
           getChangeText={getChangeText}
@@ -95,9 +103,9 @@ const RankingTable: React.FC<RankingTableProps> = ({
                 {rankingType !== 'historical' && (
                   <span
                     className="num mt-1 inline-block rounded-md bg-surface-muted px-1.5 py-px text-[0.6875rem] font-semibold normal-case tracking-normal text-content-muted"
-                    title={`Peso temporal: los puntos de esta temporada cuentan al ${Math.round((coefficients[index] ?? 0) * 100)} %`}
+                    title={weightTitle(coefficients[index] ?? 0)}
                   >
-                    {weightLabel(coefficients[index] ?? 0)}
+                    {formatWeight(coefficients[index] ?? 0)}
                   </span>
                 )}
               </th>
@@ -163,6 +171,7 @@ const RankingTable: React.FC<RankingTableProps> = ({
                     seasons={seasons}
                     coefficients={coefficients}
                     getSeasonPoints={(season) => getSeasonPoints(team, season)}
+                    getSeasonWeightedPoints={(season) => getSeasonWeightedPoints(team, season)}
                     total={team.total_points || 0}
                     weighted={rankingType !== 'historical'}
                     className="font-display text-base font-bold text-content"

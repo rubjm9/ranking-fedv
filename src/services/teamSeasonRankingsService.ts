@@ -8,10 +8,18 @@ import {
   getTeamDisplayNameForCategory,
   TEAM_RANKING_NAME_SELECT,
 } from '@/utils/teamNames'
+import publishedSeasonsService from './publishedSeasonsService'
+import { fetchAllRows } from '@/utils/fetchAllRows'
+import {
+  getCloseBlockReason,
+  getLastClosedSubseason,
+} from '@/utils/subseasons'
 import {
   ALL_RANKING_SURFACES,
   computeAllTeamsGlobalPointsForSubupdate,
+  computeSurfaceRanking,
   getAllSeasonsNeededForSubupdates,
+  SUBSEASON_BY_SURFACE,
   type Subupdate,
   type TeamSeasonPointsRow,
 } from '@/utils/coefficientCalculator'
@@ -82,21 +90,20 @@ export interface RankingEntry {
 
 export type Surface = 'beach_mixed' | 'beach_open' | 'beach_women' | 'grass_mixed' | 'grass_open' | 'grass_women'
 
-const SEASON_COEFFICIENTS = [1.0, 0.8, 0.5, 0.2]
-
 // Helper: Obtener temporada anterior
 const getPreviousSeason = (season: string): string => {
   const year = parseInt(season.split('-')[0])
   return `${year - 1}-${(year).toString().slice(-2)}`
 }
 
-const SURFACE_POINTS_SELECT = ALL_RANKING_SURFACES.map((s) => `${s}_points`).join(', ')
+// Declaradas `string` porque supabase-js no sabe tipar columnas interpoladas.
+const POINTS_SELECT: string = ['team_id', 'season', ...ALL_RANKING_SURFACES.map((s) => `${s}_points`)].join(', ')
 
 const buildSubupdateGlobalFields = (
   season: string,
   seasonPointsRows: TeamSeasonPointsRow[],
   previousRows: Array<Record<string, unknown>>,
-  subupdates: Subupdate[] = [1, 2, 3, 4]
+  subupdates: Subupdate[]
 ): Map<string, Record<string, number | null>> => {
   const previousByTeam = new Map(
     previousRows.map((row) => [row.team_id as string, row])
@@ -148,283 +155,103 @@ const buildSubupdateGlobalFields = (
   return result
 }
 
+const ALL_SUBUPDATES: Subupdate[] = [1, 2, 3, 4]
+
+const PREVIOUS_RANKING_SELECT: string = [
+  'team_id',
+  ...ALL_RANKING_SURFACES.flatMap((s) => [`${s}_rank`, `${s}_points`]),
+  ...ALL_SUBUPDATES.flatMap((n) => [`subupdate_${n}_global_rank`, `subupdate_${n}_global_points`]),
+].join(', ')
+
 const teamSeasonRankingsService = {
   /**
-   * Obtiene los rankings de la temporada anterior para calcular cambios de posición
-   */
-  getPreviousSeasonRankings: async (
-    season: string
-  ): Promise<Map<string, { [key: string]: { rank: number; points: number } }>> => {
-    try {
-      if (!supabase) {
-        return new Map()
-      }
-
-      const previousSeason = getPreviousSeason(season)
-
-      const { data, error } = await supabase
-        .from('team_season_rankings')
-        .select(`
-          team_id,
-          beach_mixed_rank, beach_mixed_points,
-          beach_open_rank, beach_open_points,
-          beach_women_rank, beach_women_points,
-          grass_mixed_rank, grass_mixed_points,
-          grass_open_rank, grass_open_points,
-          grass_women_rank, grass_women_points,
-          subupdate_4_global_rank, subupdate_4_global_points
-        `)
-        .eq('season', previousSeason)
-
-      if (error || !data) {
-        console.log(`⚠️ No hay datos de la temporada anterior ${previousSeason}`)
-        return new Map()
-      }
-
-      const previousRankings = new Map<string, { [key: string]: { rank: number; points: number } }>()
-
-      data.forEach((row: any) => {
-        previousRankings.set(row.team_id, {
-          beach_mixed: { rank: row.beach_mixed_rank || 0, points: row.beach_mixed_points || 0 },
-          beach_open: { rank: row.beach_open_rank || 0, points: row.beach_open_points || 0 },
-          beach_women: { rank: row.beach_women_rank || 0, points: row.beach_women_points || 0 },
-          grass_mixed: { rank: row.grass_mixed_rank || 0, points: row.grass_mixed_points || 0 },
-          grass_open: { rank: row.grass_open_rank || 0, points: row.grass_open_points || 0 },
-          grass_women: { rank: row.grass_women_rank || 0, points: row.grass_women_points || 0 },
-          global: { rank: row.subupdate_4_global_rank || 0, points: row.subupdate_4_global_points || 0 }
-        })
-      })
-
-      console.log(`📊 Datos de temporada anterior cargados: ${previousRankings.size} equipos`)
-      return previousRankings
-
-    } catch (error) {
-      console.error('Error obteniendo rankings de temporada anterior:', error)
-      return new Map()
-    }
-  },
-  /**
-   * Calcula el ranking para una superficie específica en una temporada
-   */
-  calculateSurfaceRanking: async (
-    season: string,
-    surface: Surface
-  ): Promise<{ success: boolean; message: string; teamRankings: Array<{ team_id: string; rank: number; points: number }> }> => {
-    try {
-      if (!supabase) {
-        throw new Error('Supabase no está configurado')
-      }
-
-      console.log(`🔄 Calculando ranking de ${surface} para temporada ${season}...`)
-
-      // Calcular las 4 temporadas a considerar
-      const seasonYear = parseInt(season.split('-')[0])
-      const seasons = [
-        season,
-        `${seasonYear - 1}-${(seasonYear).toString().slice(-2)}`,
-        `${seasonYear - 2}-${(seasonYear - 1).toString().slice(-2)}`,
-        `${seasonYear - 3}-${(seasonYear - 2).toString().slice(-2)}`
-      ]
-
-      console.log(`📅 Temporadas a considerar: ${seasons.join(', ')}`)
-
-      // Obtener puntos base de team_season_points
-      const { data: seasonPoints, error } = await supabase
-        .from('team_season_points')
-        .select(`
-          team_id,
-          season,
-          ${surface}_points
-        `)
-        .in('season', seasons)
-
-      if (error) {
-        console.error('❌ Error obteniendo datos de team_season_points:', error)
-        throw error
-      }
-
-      if (!seasonPoints || seasonPoints.length === 0) {
-        console.log('⚠️ No hay datos de puntos para estas temporadas')
-        return { success: true, message: 'No hay datos para procesar', teamRankings: [] }
-      }
-
-      // Calcular puntos totales con coeficientes por equipo
-      const teamPointsMap: { [teamId: string]: number } = {}
-
-      seasonPoints.forEach((row: any) => {
-        const teamId = row.team_id
-        const rowSeason = row.season
-        const basePoints = row[`${surface}_points`] || 0
-
-        if (basePoints <= 0) return
-
-        // Aplicar coeficiente según antigüedad de la temporada
-        const seasonIndex = seasons.indexOf(rowSeason)
-        const coefficient = SEASON_COEFFICIENTS[seasonIndex] || 0
-        const weightedPoints = basePoints * coefficient
-
-        if (!teamPointsMap[teamId]) {
-          teamPointsMap[teamId] = 0
-        }
-        teamPointsMap[teamId] += weightedPoints
-      })
-
-      // Ordenar por puntos y asignar rankings
-      const teamRankings = Object.entries(teamPointsMap)
-        .map(([teamId, totalPoints]) => ({
-          team_id: teamId,
-          points: parseFloat(totalPoints.toFixed(2)),
-          rank: 0
-        }))
-        .filter(team => team.points > 0)
-        .sort((a, b) => b.points - a.points)
-
-      // Asignar rankings
-      teamRankings.forEach((team, index) => {
-        team.rank = index + 1
-      })
-
-      console.log(`✅ Ranking calculado: ${teamRankings.length} equipos`)
-
-      return {
-        success: true,
-        message: `Ranking de ${surface} calculado para ${season}`,
-        teamRankings
-      }
-
-    } catch (error: any) {
-      console.error(`❌ Error calculando ranking de ${surface}:`, error)
-      return {
-        success: false,
-        message: error.message || 'Error desconocido',
-        teamRankings: []
-      }
-    }
-  },
-
-  /**
-   * Calcula rankings para todas las superficies en una temporada
-   * Incluye cálculo de cambios de posición respecto a la temporada anterior
+   * Calcula y guarda los rankings de una temporada.
+   *
+   * `subupdates` son las subtemporadas cuyo ranking global se escribe; el resto
+   * no se toca. Las modalidades que siguen abiertas conservan al 100 % el
+   * resultado de la temporada anterior, también en su ranking propio.
    */
   calculateSeasonRankings: async (
-    season: string
+    season: string,
+    subupdates: Subupdate[]
   ): Promise<{ success: boolean; message: string; updated: number }> => {
     try {
       if (!supabase) {
         throw new Error('Supabase no está configurado')
       }
-
-      console.log(`🚀 Calculando rankings para temporada ${season}...`)
-
-      const surfaces: Surface[] = [
-        'beach_mixed',
-        'beach_open',
-        'beach_women',
-        'grass_mixed',
-        'grass_open',
-        'grass_women'
-      ]
-
-      // Obtener rankings de la temporada anterior para calcular cambios
-      const previousRankings = await teamSeasonRankingsService.getPreviousSeasonRankings(season)
-
-      // Calcular rankings para cada superficie
-      const rankingsBySurface: { [key: string]: Array<{ team_id: string; rank: number; points: number }> } = {}
-
-      for (const surface of surfaces) {
-        const result = await teamSeasonRankingsService.calculateSurfaceRanking(season, surface)
-        if (result.success) {
-          rankingsBySurface[surface] = result.teamRankings
-        }
+      if (subupdates.length === 0) {
+        return { success: true, message: `${season} no tiene subtemporadas cerradas`, updated: 0 }
       }
 
-      // Obtener todos los equipos únicos
-      const allTeamIds = new Set<string>()
-      Object.values(rankingsBySurface).forEach(rankings => {
-        rankings.forEach(r => allTeamIds.add(r.team_id))
-      })
+      console.log(`🚀 Calculando rankings de ${season} (subtemporadas ${subupdates.join(', ')})...`)
 
-      // Rankings globales por subtemporada (subupdate 1-4)
-      const seasonsNeeded = getAllSeasonsNeededForSubupdates(season)
-      const { data: globalSeasonPoints, error: globalPointsError } = await supabase
-        .from('team_season_points')
-        .select(`team_id, season, ${SURFACE_POINTS_SELECT}`)
-        .in('season', seasonsNeeded)
-
-      if (globalPointsError) {
-        throw globalPointsError
-      }
-
+      const published = await publishedSeasonsService.getPublished({ fresh: true })
+      const lastClosed = Math.max(getLastClosedSubseason(season, published), ...subupdates)
       const previousSeason = getPreviousSeason(season)
-      const { data: previousGlobalRows } = await supabase
-        .from('team_season_rankings')
-        .select(`
-          team_id,
-          subupdate_1_global_rank, subupdate_1_global_points,
-          subupdate_2_global_rank, subupdate_2_global_points,
-          subupdate_3_global_rank, subupdate_3_global_points,
-          subupdate_4_global_rank, subupdate_4_global_points
-        `)
-        .eq('season', previousSeason)
 
-      const globalFieldsByTeam = buildSubupdateGlobalFields(
-        season,
-        (globalSeasonPoints || []) as TeamSeasonPointsRow[],
-        previousGlobalRows || []
+      const seasonPoints = await fetchAllRows<any>((from, to) =>
+        supabase
+          .from('team_season_points')
+          .select(POINTS_SELECT)
+          .in('season', getAllSeasonsNeededForSubupdates(season))
+          .order('season', { ascending: false })
+          .order('team_id', { ascending: true })
+          .range(from, to)
       )
 
-      globalFieldsByTeam.forEach((_fields, teamId) => allTeamIds.add(teamId))
+      const previousRows = await fetchAllRows<any>((from, to) =>
+        supabase
+          .from('team_season_rankings')
+          .select(PREVIOUS_RANKING_SELECT)
+          .eq('season', previousSeason)
+          .order('team_id', { ascending: true })
+          .range(from, to)
+      )
+      const previousByTeam = new Map(previousRows.map((row) => [row.team_id as string, row]))
 
-      // Preparar datos para upsert (incluyendo cambios de posición)
-      const upsertData = Array.from(allTeamIds).map(teamId => {
-        const rankingData: any = {
-          team_id: teamId,
-          season: season,
-          calculated_at: new Date().toISOString()
-        }
+      const globalFieldsByTeam = buildSubupdateGlobalFields(season, seasonPoints, previousRows, subupdates)
 
-        const globalFields = globalFieldsByTeam.get(teamId)
-        if (globalFields) {
-          Object.assign(rankingData, globalFields)
-        }
-
-        // Obtener datos de la temporada anterior para este equipo
-        const prevData = previousRankings.get(teamId)
-
-        // Agregar datos de cada superficie (incluyendo cambios)
-        surfaces.forEach(surface => {
-          const rankings = rankingsBySurface[surface] || []
-          const teamRanking = rankings.find(r => r.team_id === teamId)
-          
-          if (teamRanking) {
-            rankingData[`${surface}_rank`] = teamRanking.rank
-            rankingData[`${surface}_points`] = teamRanking.points
-
-            // Calcular cambio de posición
-            const prevRank = prevData?.[surface]?.rank || 0
-            const prevPoints = prevData?.[surface]?.points || 0
-            
-            if (prevRank > 0) {
-              // Positivo = subió (antes estaba en posición mayor/peor)
-              rankingData[`${surface}_position_change`] = prevRank - teamRanking.rank
-              rankingData[`${surface}_points_change`] = parseFloat((teamRanking.points - prevPoints).toFixed(2))
-            } else {
-              // Equipo nuevo, no hay cambio
-              rankingData[`${surface}_position_change`] = 0
-              rankingData[`${surface}_points_change`] = 0
-            }
-          } else {
-            rankingData[`${surface}_rank`] = null
-            rankingData[`${surface}_points`] = 0
-            rankingData[`${surface}_position_change`] = 0
-            rankingData[`${surface}_points_change`] = 0
-          }
-        })
-
-        return rankingData
+      const surfaceRankings = ALL_RANKING_SURFACES.map((surface) => {
+        const referenceSeason = SUBSEASON_BY_SURFACE[surface] <= lastClosed ? season : previousSeason
+        const ranking = computeSurfaceRanking(seasonPoints, surface, referenceSeason)
+        return { surface, byTeam: new Map(ranking.map((team) => [team.team_id, team])) }
       })
 
-      // Hacer upsert en la base de datos
+      const teamIds = new Set<string>(globalFieldsByTeam.keys())
+      surfaceRankings.forEach(({ byTeam }) => byTeam.forEach((_team, teamId) => teamIds.add(teamId)))
+
+      if (teamIds.size === 0) {
+        return { success: true, message: `No hay puntos para calcular ${season}`, updated: 0 }
+      }
+
+      const calculatedAt = new Date().toISOString()
+      const upsertData = [...teamIds].map((teamId) => {
+        const row: Record<string, unknown> = {
+          team_id: teamId,
+          season,
+          calculated_at: calculatedAt,
+          ...globalFieldsByTeam.get(teamId),
+        }
+
+        surfaceRankings.forEach(({ surface, byTeam }) => {
+          const current = byTeam.get(teamId)
+          const previous = previousByTeam.get(teamId)
+          const previousRank = (previous?.[`${surface}_rank`] as number) || 0
+          const previousPoints = (previous?.[`${surface}_points`] as number) || 0
+          const comparable = !!current && previousRank > 0
+
+          row[`${surface}_rank`] = current?.rank ?? null
+          row[`${surface}_points`] = current?.points ?? 0
+          // Positivo = subió (antes estaba en un puesto peor)
+          row[`${surface}_position_change`] = comparable ? previousRank - current.rank : 0
+          row[`${surface}_points_change`] = comparable
+            ? parseFloat((current.points - previousPoints).toFixed(2))
+            : 0
+        })
+
+        return row
+      })
+
       const { data, error } = await supabase
         .from('team_season_rankings')
         .upsert(upsertData, {
@@ -438,11 +265,11 @@ const teamSeasonRankingsService = {
         throw error
       }
 
-      console.log(`✅ Rankings guardados: ${data?.length || 0} equipos (con cambios de posición)`)
+      console.log(`✅ Rankings guardados: ${data?.length || 0} equipos`)
 
       return {
         success: true,
-        message: `Rankings calculados para temporada ${season} con cambios de posición`,
+        message: `Rankings calculados para temporada ${season}`,
         updated: data?.length || 0
       }
 
@@ -453,95 +280,27 @@ const teamSeasonRankingsService = {
         message: error.message || 'Error desconocido',
         updated: 0
       }
+    } finally {
+      publishedSeasonsService.clearCache()
     }
   },
 
   /**
-   * Calcula rankings globales por subtemporada (subupdate 1-4) y guarda en team_season_rankings.
-   * Útil al cerrar una subtemporada concreta sin recalcular todas las superficies.
+   * Cierra una subtemporada, o la recalcula si ya lo estaba. Las anteriores no
+   * se tocan; las posteriores ya cerradas se rehacen porque dependen de ella.
    */
-  calculateSubupdateGlobalRankings: async (
-    season: string,
-    subupdates?: Subupdate[]
-  ): Promise<{ success: boolean; message: string; updated: number }> => {
-    try {
-      if (!supabase) {
-        throw new Error('Supabase no está configurado')
-      }
-
-      const subupdateList = subupdates || ([1, 2, 3, 4] as Subupdate[])
-      const seasonsNeeded = getAllSeasonsNeededForSubupdates(season)
-
-      const { data: seasonPoints, error: pointsError } = await supabase
-        .from('team_season_points')
-        .select(`team_id, season, ${SURFACE_POINTS_SELECT}`)
-        .in('season', seasonsNeeded)
-
-      if (pointsError) {
-        throw pointsError
-      }
-
-      const previousSeason = getPreviousSeason(season)
-      const { data: previousRows } = await supabase
-        .from('team_season_rankings')
-        .select(`
-          team_id,
-          subupdate_1_global_rank, subupdate_1_global_points,
-          subupdate_2_global_rank, subupdate_2_global_points,
-          subupdate_3_global_rank, subupdate_3_global_points,
-          subupdate_4_global_rank, subupdate_4_global_points
-        `)
-        .eq('season', previousSeason)
-
-      const globalFieldsByTeam = buildSubupdateGlobalFields(
-        season,
-        (seasonPoints || []) as TeamSeasonPointsRow[],
-        previousRows || [],
-        subupdateList
-      )
-
-      if (globalFieldsByTeam.size === 0) {
-        return {
-          success: true,
-          message: `No hay datos para rankings globales en ${season}`,
-          updated: 0,
-        }
-      }
-
-      const upsertData = Array.from(globalFieldsByTeam.entries()).map(([teamId, fields]) => ({
-        team_id: teamId,
-        season,
-        calculated_at: new Date().toISOString(),
-        ...fields,
-      }))
-
-      const { data, error } = await supabase
-        .from('team_season_rankings')
-        .upsert(upsertData, {
-          onConflict: 'team_id,season',
-          ignoreDuplicates: false,
-        })
-        .select()
-
-      if (error) {
-        throw error
-      }
-
-      return {
-        success: true,
-        message: `Rankings globales (subupdate ${subupdateList.join(', ')}) guardados para ${season}`,
-        updated: data?.length || 0,
-      }
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Error desconocido'
-      console.error('Error calculando rankings globales por subtemporada:', error)
-      return {
-        success: false,
-        message,
-        updated: 0,
-      }
-    }
+  closeSubseason: async (season: string, subseason: Subupdate) => {
+    const published = await publishedSeasonsService.getPublished({ fresh: true })
+    const last = Math.max(subseason, getLastClosedSubseason(season, published))
+    return teamSeasonRankingsService.calculateSeasonRankings(
+      season,
+      ALL_SUBUPDATES.filter((n) => n >= subseason && n <= last)
+    )
   },
+
+  /** Motivo por el que no se puede cerrar una subtemporada, o `null` si se puede. */
+  getCloseBlockReason: async (season: string, subupdate: Subupdate): Promise<string | null> =>
+    getCloseBlockReason(subupdate, season, await publishedSeasonsService.getPublished({ fresh: true })),
 
   /**
    * Obtiene el ranking completo de una superficie para una temporada
@@ -677,38 +436,51 @@ const teamSeasonRankingsService = {
 
       console.log('🔄 Recalculando rankings para todas las temporadas...')
 
-      // Obtener todas las temporadas únicas de team_season_points (más antigua primero)
-      const { data: seasonData, error: seasonError } = await supabase
-        .from('team_season_points')
-        .select('season')
-        .order('season', { ascending: true })
-
-      if (seasonError) {
-        throw seasonError
-      }
-
-      const uniqueSeasons = [...new Set((seasonData || []).map((s: { season: string }) => s.season))]
-      console.log(`📅 Temporadas encontradas: ${uniqueSeasons.length} (orden ascendente)`)
+      // Todas las temporadas con puntos, de más antigua a más reciente
+      const seasonRows = await fetchAllRows<{ season: string }>((from, to) =>
+        supabase
+          .from('team_season_points')
+          .select('season, team_id')
+          .order('season', { ascending: true })
+          .order('team_id', { ascending: true })
+          .range(from, to)
+      )
+      const uniqueSeasons = [...new Set(seasonRows.map((row) => row.season))]
+      const published = await publishedSeasonsService.getPublished({ fresh: true })
 
       let totalUpdated = 0
+      const recalculated: string[] = []
+      const failures: string[] = []
 
       for (const season of uniqueSeasons) {
-        console.log(`\n⏳ Procesando temporada ${season}...`)
-        const result = await teamSeasonRankingsService.calculateSeasonRankings(season)
-        
+        // Solo se reescribe lo ya cerrado: recalcular nunca cierra una subtemporada
+        const lastClosed = getLastClosedSubseason(season, published)
+        const subupdates = ALL_SUBUPDATES.filter((n) => n <= lastClosed)
+        if (subupdates.length === 0) {
+          console.log(`⏭️ ${season}: sin subtemporadas cerradas, no se publica nada`)
+          continue
+        }
+
+        const result = await teamSeasonRankingsService.calculateSeasonRankings(season, subupdates)
         if (result.success) {
           totalUpdated += result.updated
-          console.log(`✅ ${result.updated} equipos actualizados`)
+          recalculated.push(season)
         } else {
-          console.error(`❌ Error en ${season}: ${result.message}`)
+          failures.push(`${season}: ${result.message}`)
         }
       }
 
-      console.log(`\n🎉 Recálculo completado. Total: ${totalUpdated} registros actualizados`)
+      if (failures.length > 0) {
+        return {
+          success: false,
+          message: `No se pudieron recalcular todas las temporadas (${failures.join('; ')})`,
+          totalUpdated
+        }
+      }
 
       return {
         success: true,
-        message: `Rankings recalculados para ${uniqueSeasons.length} temporadas`,
+        message: `Rankings recalculados para ${recalculated.length} temporadas`,
         totalUpdated
       }
 

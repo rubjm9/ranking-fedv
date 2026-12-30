@@ -5,6 +5,7 @@ import RankingTeamLink from '@/components/ranking/RankingTeamLink'
 import PointsBreakdown from '@/components/ranking/PointsBreakdown'
 import TotalBreakdown from '@/components/ranking/TotalBreakdown'
 import { cn } from '@/utils/cn'
+import { formatWeight, type SeasonWeight } from '@/utils/subseasons'
 import { formatPoints } from '@/utils/rankingCalculations'
 import { getTeamCityLabel } from '@/utils/teamNames'
 import { formatSeason } from '@/utils/format'
@@ -16,6 +17,8 @@ interface RankingCardListProps {
   seasons: string[]
   /** Puntos de un equipo en una temporada concreta. */
   getSeasonPoints: (team: any, season: string) => number
+  /** Puntos que aporta cada temporada al total, ya ponderados. */
+  getSeasonWeightedPoints: (team: any, season: string) => number
   getRankIcon?: (position: number) => React.ReactNode
   getChangeIcon?: (change: number) => React.ReactNode
   getChangeText?: (change: number) => string
@@ -25,12 +28,10 @@ interface RankingCardListProps {
   /** Modalidades que suma cada temporada, para el desglose por torneo. */
   modalities?: string[]
   /** Pesos por antigüedad, para explicar el total. */
-  coefficients?: number[]
+  coefficients: SeasonWeight[]
   /** En el ranking histórico no se pondera por antigüedad. */
   weighted?: boolean
 }
-
-const COEFFICIENTS = [1.0, 0.8, 0.5, 0.2]
 
 /**
  * Vista de tarjetas del ranking para móvil.
@@ -44,10 +45,11 @@ const RankingCardList: React.FC<RankingCardListProps> = ({
   teams,
   seasons,
   getSeasonPoints,
+  getSeasonWeightedPoints,
   showCoefficients = true,
   showTeamsCount = false,
   modalities = [],
-  coefficients = COEFFICIENTS,
+  coefficients,
   weighted = true,
 }) => {
   const [expanded, setExpanded] = useState<string | null>(null)
@@ -91,6 +93,7 @@ const RankingCardList: React.FC<RankingCardListProps> = ({
                   seasons={seasons}
                   coefficients={coefficients}
                   getSeasonPoints={(season) => getSeasonPoints(team, season)}
+                  getSeasonWeightedPoints={(season) => getSeasonWeightedPoints(team, season)}
                   total={team.total_points || 0}
                   weighted={weighted}
                   className="num font-display text-base font-bold text-content"
@@ -123,7 +126,7 @@ const RankingCardList: React.FC<RankingCardListProps> = ({
                       {formatSeason(season)}
                       {showCoefficients && (
                         <span className="rounded bg-surface-muted px-1 py-px text-[0.6875rem] font-semibold text-content-subtle">
-                          ×{String(COEFFICIENTS[seasonIndex] ?? 0).replace('.', ',')}
+                          {formatWeight(coefficients[seasonIndex] ?? 0)}
                         </span>
                       )}
                     </dt>

@@ -5,6 +5,8 @@
 import { supabase } from './supabaseService'
 import hybridRankingService from './hybridRankingService'
 import seasonService from './seasonService'
+import publishedSeasonsService from './publishedSeasonsService'
+import { getSubseasonEndDate } from '@/utils/subseasons'
 import {
   buildRegionalCoefficientLookup,
   getRegionalCoefficientBaseSeason,
@@ -486,12 +488,10 @@ class TeamDetailService {
 
       // Para cada temporada, crear puntos de datos para cada subtemporada
       for (const season of seasonData || []) {
-        const seasonYear = parseInt(season.season.split('-')[0])
-        
-        // Subtemporada 1: Playa Mixto (Enero-Marzo)
+        // Subtemporada 1: Playa Mixto
         if (season.subseason_1_beach_mixed_rank) {
           history.push({
-            date: `${seasonYear}-03-31`,
+            date: getSubseasonEndDate(season.season, 1),
             season: season.season,
             category: 'subseason_1_beach_mixed',
             rank: season.subseason_1_beach_mixed_rank,
@@ -499,10 +499,10 @@ class TeamDetailService {
           })
         }
 
-        // Subtemporada 2: Playa Open y Women por separado (Abril-Junio)
+        // Subtemporada 2: Playa Open y Women por separado
         if (season.subseason_2_beach_open_rank != null) {
           history.push({
-            date: `${seasonYear}-06-30`,
+            date: getSubseasonEndDate(season.season, 2),
             season: season.season,
             category: 'subseason_2_beach_open',
             rank: season.subseason_2_beach_open_rank,
@@ -511,7 +511,7 @@ class TeamDetailService {
         }
         if (season.subseason_2_beach_women_rank != null) {
           history.push({
-            date: `${seasonYear}-06-30`,
+            date: getSubseasonEndDate(season.season, 2),
             season: season.season,
             category: 'subseason_2_beach_women',
             rank: season.subseason_2_beach_women_rank,
@@ -519,10 +519,10 @@ class TeamDetailService {
           })
         }
 
-        // Subtemporada 3: Césped Mixto (Julio-Septiembre)
+        // Subtemporada 3: Césped Mixto
         if (season.subseason_3_grass_mixed_rank) {
           history.push({
-            date: `${seasonYear}-09-30`,
+            date: getSubseasonEndDate(season.season, 3),
             season: season.season,
             category: 'subseason_3_grass_mixed',
             rank: season.subseason_3_grass_mixed_rank,
@@ -530,10 +530,10 @@ class TeamDetailService {
           })
         }
 
-        // Subtemporada 4: Césped Open y Women por separado (Octubre-Diciembre)
+        // Subtemporada 4: Césped Open y Women por separado
         if (season.subseason_4_grass_open_rank != null) {
           history.push({
-            date: `${seasonYear}-12-31`,
+            date: getSubseasonEndDate(season.season, 4),
             season: season.season,
             category: 'subseason_4_grass_open',
             rank: season.subseason_4_grass_open_rank,
@@ -542,7 +542,7 @@ class TeamDetailService {
         }
         if (season.subseason_4_grass_women_rank != null) {
           history.push({
-            date: `${seasonYear}-12-31`,
+            date: getSubseasonEndDate(season.season, 4),
             season: season.season,
             category: 'subseason_4_grass_women',
             rank: season.subseason_4_grass_women_rank,
@@ -557,7 +557,7 @@ class TeamDetailService {
                              (season.grass_open_points || 0) + (season.grass_women_points || 0)
           
           history.push({
-            date: `${seasonYear}-12-31`,
+            date: getSubseasonEndDate(season.season, 4),
             season: season.season,
             category: 'final_global',
             rank: season.final_season_global_rank,
@@ -641,7 +641,7 @@ class TeamDetailService {
 
   /**
    * Fecha aproximada en que se registró una posición global de temporada.
-   * Usa los hitos de subtemporada (mar, jun, sep, dic) del historial de ranking.
+   * Usa el final de cada subtemporada (dic, mar, jun, jul).
    */
   private getGlobalPositionDateForSeason(
     seasonRow: Record<string, unknown>,
@@ -649,30 +649,30 @@ class TeamDetailService {
   ): string | undefined {
     if (seasonRow.final_season_global_rank !== rank) return undefined
 
-    const seasonYear = parseInt(String(seasonRow.season).split('-')[0])
+    const season = String(seasonRow.season)
     const candidateDates: string[] = []
 
     if (seasonRow.subseason_1_beach_mixed_rank != null) {
-      candidateDates.push(`${seasonYear}-03-31`)
+      candidateDates.push(getSubseasonEndDate(season, 1))
     }
     if (
       seasonRow.subseason_2_beach_open_rank != null ||
       seasonRow.subseason_2_beach_women_rank != null
     ) {
-      candidateDates.push(`${seasonYear}-06-30`)
+      candidateDates.push(getSubseasonEndDate(season, 2))
     }
     if (seasonRow.subseason_3_grass_mixed_rank != null) {
-      candidateDates.push(`${seasonYear}-09-30`)
+      candidateDates.push(getSubseasonEndDate(season, 3))
     }
     if (
       seasonRow.subseason_4_grass_open_rank != null ||
       seasonRow.subseason_4_grass_women_rank != null
     ) {
-      candidateDates.push(`${seasonYear}-12-31`)
+      candidateDates.push(getSubseasonEndDate(season, 4))
     }
 
     if (candidateDates.length === 0) {
-      return `${seasonYear}-12-31`
+      return getSubseasonEndDate(season, 4)
     }
 
     return candidateDates.sort(
@@ -847,67 +847,26 @@ class TeamDetailService {
   }
 
   /**
-   * Calcular posición global del equipo en todas las categorías
+   * Posición del equipo en el ranking global publicado: la de la última
+   * subtemporada cerrada, la misma que enseña /ranking/general.
    */
   private async calculateGlobalPosition(teamId: string, season: string): Promise<number> {
     try {
-      // Obtener puntos totales del equipo en todas las categorías
-      const { data: teamPoints, error } = await supabase
-        .from('team_season_points')
-        .select(`
-          beach_mixed_points,
-          beach_open_points,
-          beach_women_points,
-          grass_mixed_points,
-          grass_open_points,
-          grass_women_points
-        `)
+      const lastClosed = (await publishedSeasonsService.getPublished()).get(season)
+      if (!lastClosed) return 0
+
+      const rankColumn: string = `subupdate_${lastClosed}_global_rank`
+      const { data, error } = await supabase
+        .from('team_season_rankings')
+        .select(rankColumn)
         .eq('team_id', teamId)
         .eq('season', season)
+        .maybeSingle()
 
-      if (error || !teamPoints || teamPoints.length === 0) {
-        return 0 // No hay datos
-      }
-
-      const teamTotalPoints = teamPoints.reduce((sum, row) => {
-        return sum + (row.beach_mixed_points || 0) + (row.beach_open_points || 0) + 
-               (row.beach_women_points || 0) + (row.grass_mixed_points || 0) + 
-               (row.grass_open_points || 0) + (row.grass_women_points || 0)
-      }, 0)
-
-      // Obtener todos los equipos con sus puntos totales
-      const { data: allTeamsPoints, error: allError } = await supabase
-        .from('team_season_points')
-        .select(`
-          team_id,
-          beach_mixed_points,
-          beach_open_points,
-          beach_women_points,
-          grass_mixed_points,
-          grass_open_points,
-          grass_women_points
-        `)
-        .eq('season', season)
-
-      if (allError || !allTeamsPoints) {
-        return 0
-      }
-
-      // Calcular puntos totales de todos los equipos
-      const allTeamsTotals = allTeamsPoints.map(row => ({
-        team_id: row.team_id,
-        totalPoints: (row.beach_mixed_points || 0) + (row.beach_open_points || 0) + 
-                    (row.beach_women_points || 0) + (row.grass_mixed_points || 0) + 
-                    (row.grass_open_points || 0) + (row.grass_women_points || 0)
-      }))
-
-      // Ordenar por puntos totales y encontrar posición
-      allTeamsTotals.sort((a, b) => b.totalPoints - a.totalPoints)
-      const position = allTeamsTotals.findIndex(team => team.team_id === teamId) + 1
-
-      return position > 0 ? position : 0
+      if (error) throw error
+      return (data as unknown as Record<string, number> | null)?.[rankColumn] ?? 0
     } catch (error) {
-      console.error('Error calculando posición global:', error)
+      console.error('Error obteniendo posición global:', error)
       return 0
     }
   }
