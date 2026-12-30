@@ -1,10 +1,9 @@
 import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Save, MapPin, Calculator } from 'lucide-react'
+import { ArrowLeft, Save, MapPin } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { regionsService } from '@/services/apiService'
 import { useQueryClient } from '@tanstack/react-query'
-import { formatCoefficient } from '@/utils/rankingCalculations'
 
 const NewRegionPage: React.FC = () => {
   const navigate = useNavigate()
@@ -12,7 +11,6 @@ const NewRegionPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false)
   const [formData, setFormData] = useState({
     name: '',
-    coefficient: 1.0,
     description: ''
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -22,11 +20,6 @@ const NewRegionPage: React.FC = () => {
 
     if (!formData.name.trim()) {
       newErrors.name = 'El nombre de la región es requerido'
-    }
-
-
-    if (formData.coefficient < 0.5 || formData.coefficient > 2.0) {
-      newErrors.coefficient = 'El coeficiente debe estar entre 0.5 y 2.0'
     }
 
     setErrors(newErrors)
@@ -45,7 +38,7 @@ const NewRegionPage: React.FC = () => {
     try {
       await regionsService.create({
         name: formData.name,
-        coefficient: formData.coefficient,
+        coefficient: 1.0, // columna antigua: el ranking usa los coeficientes por temporada
         description: formData.description
       })
       
@@ -120,55 +113,6 @@ const NewRegionPage: React.FC = () => {
                 {errors.name && (
                   <p className="mt-1 text-sm text-red-600 dark:text-red-300">{errors.name}</p>
                 )}
-              </div>
-            </div>
-          </div>
-
-          {/* Coefficient */}
-          <div>
-            <h3 className="text-lg font-medium text-content mb-4">Configuración del Ranking</h3>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label htmlFor="coefficient" className="block text-sm font-medium text-content-muted mb-2">
-                  Coeficiente Regional *
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <Calculator className="h-5 w-5 text-content-subtle" />
-                  </div>
-                  <input
-                    type="number"
-                    id="coefficient"
-                    value={formData.coefficient}
-                    onChange={(e) => handleInputChange('coefficient', parseFloat(e.target.value) || 1.0)}
-                    min="0.5"
-                    max="2.0"
-                    step="0.01"
-                    className={`block w-full pl-10 pr-3 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-colors ${
-                      errors.coefficient ? 'border-red-300 bg-red-50 dark:bg-red-950/40' : 'border-line-strong'
-                    }`}
-                  />
-                </div>
-                {errors.coefficient && (
-                  <p className="mt-1 text-sm text-red-600 dark:text-red-300">{errors.coefficient}</p>
-                )}
-                <p className="mt-1 text-xs text-content-subtle">
-                  Multiplicador para ajustar la dificultad regional (0.5 - 2.0)
-                </p>
-              </div>
-
-              <div className="flex items-center justify-center">
-                <div className="text-center p-4 bg-surface-muted rounded-lg">
-                  <div className="page-header-title">
-                    {formatCoefficient(formData.coefficient)}
-                  </div>
-                  <div className="text-sm text-content-muted">
-                    {formData.coefficient < 1.0 ? 'Dificultad reducida' : 
-                     formData.coefficient > 1.0 ? 'Dificultad aumentada' : 
-                     'Dificultad estándar'}
-                  </div>
-                </div>
               </div>
             </div>
           </div>

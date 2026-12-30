@@ -149,12 +149,24 @@ posiciones del CE1 padre en recálculo y formularios (no de un default fijo 16).
 
 ## 8. Pipeline de cálculo del ranking (CRÍTICO) — `src/services/rankingUpdateService.ts`
 
-Orquestador: **`updateCompleteRankingSystem()`**, disparado desde
-`src/pages/admin/RankingUpdatePage.tsx` (botón "Actualización Completa").
+Tres operaciones, todas desde `src/pages/admin/SeasonManagementPage.tsx`
+("Temporadas y ranking"):
 
-Orden (no saltar pasos, el orden importa):
+- **`closeSubseason(T, n)`** — "Cerrar" / "Recalcular" una subtemporada: puntos de
+  los puestos de T → `team_season_points` de T → puestos por modalidad → ranking
+  global de esa subtemporada (y de las posteriores ya cerradas).
+- **`closeSeason(T)`** — "Cerrar temporada": exige las cuatro subtemporadas y guarda
+  los coeficientes regionales de T, que se aplican en T+1.
+- **`rebuildEverything()`** — "Recalcular todo", solo administradores: rehace todas
+  las temporadas, también las cerradas. Solo para corregir temporadas terminadas.
 
-1. **Paso 0** — `seasonPointsService.recomputeAllPositionPoints()`: reescribe
+El aviso "Ranking desactualizado" (`rankingStateService`) guarda qué falta por
+recalcular y se quita con la operación que lo corrige. Los cambios en
+subtemporadas abiertas no lo activan.
+
+Orden de `rebuildEverything()` (el orden importa):
+
+1. **Paso 0** — `seasonPointsService.recomputePositionPoints()`: reescribe
    `positions.points` de **todos** los torneos con la curva vigente. Imprescindible
    tras cambiar la curva, porque la agregación **suma puntos ya guardados**.
 2. **Paso 1** — `seasonPointsService.regenerateAllSeasons()`: agrega
@@ -170,14 +182,9 @@ Orden (no saltar pasos, el orden importa):
 > `hybridRankingService.syncWithCurrentRankings` (que escribía a esa tabla) se
 > **eliminó**; el paso final correcto es `recalculateAllSeasons` → `team_season_rankings`.
 
-**Reconstrucción rápida** (`syncCurrentRankingsOnly`, botón "Reconstruir Rankings"):
-solo el Paso 2 (`recalculateAllSeasons`), sin recomputar posiciones ni regenerar
-`team_season_points`. Útil cuando los puntos ya están bien y solo hay que reordenar.
-
-> **Coeficientes regionales**: su *cálculo* (`seasonService.calculateAndSaveRegionalCoefficients`)
-> no está dentro de este orquestador en esta rama; se ejecuta aparte (p. ej.
-> `npm run backfill-regional-coefficients`). La *aplicación* del coef. ya guardado
-> sí ocurre dentro de `calculateAndSaveSeasonPoints`.
+> **Coeficientes regionales**: `rebuildEverything()` los recalcula por temporada antes
+> de agregar los puntos. La *aplicación* del coeficiente ya guardado ocurre dentro de
+> `calculateAndSaveSeasonPoints`.
 
 ---
 
@@ -186,9 +193,9 @@ solo el Paso 2 (`recalculateAllSeasons`), sin recomputar posiciones ni regenerar
 **Lógica de puntos / cálculo**
 - `src/utils/tournamentUtils.ts` — curva, offset, helpers de torneo/temporada.
 - `src/utils/rankingCalculations.ts` — matemática de coef. regional, modalidades, pesos, slugs.
-- `src/services/seasonPointsService.ts` — `recomputeAllPositionPoints`, `calculateAndSaveSeasonPoints`, `regenerateAllSeasons`.
+- `src/services/seasonPointsService.ts` — `recomputePositionPoints`, `calculateAndSaveSeasonPoints`, `regenerateAllSeasons`.
 - `src/services/rankingUpdateService.ts` — **orquestador** del recálculo.
-- `src/services/seasonService.ts` — coeficientes regionales, snapshots, cierre de temporada.
+- `src/services/seasonService.ts` — coeficientes regionales.
 - `src/services/teamSeasonRankingsService.ts` — rankings históricos (`calculateSeasonRankings`, `recalculateAllSeasons`); escribe `team_season_rankings`.
 - `src/services/hybridRankingService.ts` — lectura de rankings desde `team_season_points` (`getRankingFromSeasonPoints`, `getCombinedRanking`, `CategoryPointsMap`).
 
@@ -199,12 +206,10 @@ solo el Paso 2 (`recalculateAllSeasons`), sin recomputar posiciones ni regenerar
 
 **UI relevante**
 - `src/pages/admin/NewTournamentPage.tsx` y `EditTournamentPage.tsx` — alta/edición + campo "Tamaño de división" (CE1/CE2) y selector "1ª asociada" (CE2), con previsualización de puntos en vivo.
-- `src/pages/admin/RankingUpdatePage.tsx` — "Actualizar Rankings": único punto de recálculo global (Actualización Completa + Reconstruir Rankings).
-- `src/pages/admin/RankingAdminPageHybrid.tsx` — "Ranking": **solo lectura** (visor con filtros).
-- `src/pages/admin/SeasonManagementPage.tsx` — "Temporadas": gestión por temporada (regenerar puntos, cerrar, stats) **+ monitor y cierre de subtemporadas** (absorbió la antigua página "Subtemporadas").
-- `ImportExportPage.tsx`, `ConfigurationPage.tsx`, `HistoricoPage.tsx`, páginas de equipos/regiones/torneos.
+- `src/pages/admin/SeasonManagementPage.tsx` — "Temporadas y ranking": monitor, cierre de subtemporadas, cierre de temporada y "Recalcular todo".
+- `src/components/import/TournamentImportPage.tsx` ("Importar"), `ConfigurationPage.tsx`, `HistoricoPage.tsx`, páginas de equipos/regiones/torneos.
 
-> **Panel admin (sidebar)**: 10 pestañas. Se eliminaron artefactos de migración
+> **Panel admin (sidebar)**. Se eliminaron artefactos de migración
 > ya consumida (Migrar Sistema Rankings, Simular Subtemporadas, Comparar Sistemas,
 > Diagnóstico DB) y se fusionó "Subtemporadas" en "Temporadas". Menú en
 > `src/components/layout/AdminLayout.tsx`.
@@ -227,7 +232,7 @@ solo el Paso 2 (`recalculateAllSeasons`), sin recomputar posiciones ni regenerar
 - **Nombres de columnas mixtos** y **IDs TEXT** (ver §5) — la causa nº1 de bugs.
 - **`team_season_points` es caché**: cambiar la fórmula no se refleja hasta
   ejecutar el recálculo (§8). El recálculo de puntos vive en
-  `recomputeAllPositionPoints` (N+1 queries: una por torneo; correcto pero no
+  `recomputePositionPoints` (N+1 queries: una por torneo; correcto pero no
   rapidísimo).
 - Idioma del código/UI/commits: **español**.
 

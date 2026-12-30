@@ -5,8 +5,7 @@
  */
 
 import { supabase } from './supabaseService'
-import seasonPointsService, { SurfacePointsMap } from './seasonPointsService'
-import { RankingEntry } from './rankingService'
+import type { SurfacePointsMap } from './seasonPointsService'
 import teamSeasonRankingsService, { type Surface } from './teamSeasonRankingsService'
 import publishedSeasonsService from './publishedSeasonsService'
 import { fetchAllRows } from '@/utils/fetchAllRows'
@@ -23,6 +22,39 @@ import {
   getTeamDisplayNameForCategory,
   TEAM_RANKING_NAME_SELECT,
 } from '@/utils/teamNames'
+
+export interface RankingEntry {
+  team_id: string
+  team_name: string
+  logo?: string | null
+  region_name?: string
+  location?: string | null
+  ranking_category: string
+  current_season_points: number
+  previous_season_points: number
+  two_seasons_ago_points: number
+  three_seasons_ago_points: number
+  total_points: number
+  ranking_position: number
+  last_calculated: string
+  // Desglose por temporadas con coeficientes aplicados
+  season_breakdown: {
+    [season: string]: {
+      base_points: number
+      weighted_points: number
+      coefficient: number
+    }
+  }
+  team?: {
+    id: string
+    name: string
+    regionId: string
+    region?: {
+      id: string
+      name: string
+    }
+  }
+}
 
 // Formatear temporada (YYYY-YY)
 const formatSeason = (year: number): string => {
@@ -134,46 +166,6 @@ const hybridRankingService = {
       console.warn(`⚠️ Error obteniendo temporada más reciente para ${category}, usando temporada global:`, error.message)
       // Fallback: usar temporada global más reciente
       return await hybridRankingService.getMostRecentSeason()
-    }
-  },
-
-  /**
-   * Obtener ranking desde team_season_rankings (nuevo sistema optimizado)
-   * Usa rankings pre-calculados con coeficientes aplicados
-   */
-  getRankingFromTeamSeasonRankings: async (
-    surface: keyof SurfacePointsMap,
-    season: string
-  ): Promise<RankingEntry[]> => {
-    try {
-      console.log(`📊 Obteniendo ranking de ${surface} desde team_season_rankings para ${season}...`)
-      
-      const surfaceType = surface as Surface
-      const rankings = await teamSeasonRankingsService.getSeasonRankingBySurface(season, surfaceType)
-      
-      // Convertir al formato esperado
-      const rankingEntries: RankingEntry[] = rankings.map(entry => ({
-        team_id: entry.team_id,
-        team_name: entry.team_name,
-        region_name: entry.region_name || '',
-        location: entry.location ?? null,
-        ranking_category: surface,
-        current_season_points: entry.points, // Puntos totales con coeficientes
-        previous_season_points: 0,
-        two_seasons_ago_points: 0,
-        three_seasons_ago_points: 0,
-        total_points: entry.points,
-        ranking_position: entry.rank,
-        last_calculated: new Date().toISOString(),
-        season_breakdown: {}
-      }))
-      
-      console.log(`✅ ${rankingEntries.length} equipos obtenidos`)
-      return rankingEntries
-      
-    } catch (error) {
-      console.error(`❌ Error obteniendo ranking de ${surface}:`, error)
-      return []
     }
   },
 
@@ -444,55 +436,6 @@ const hybridRankingService = {
   },
 
   /**
-   * Obtener ranking histórico de una temporada específica
-   */
-  getHistoricalRanking: async (
-    season: string,
-    surface: keyof SurfacePointsMap
-  ): Promise<RankingEntry[]> => {
-    try {
-      if (!supabase) {
-        throw new Error('Supabase no está configurado')
-      }
-
-      console.log(`📜 Obteniendo ranking histórico de ${season} - ${surface}...`)
-
-      // Usar el mismo método que getRankingFromSeasonPoints
-      return await hybridRankingService.getRankingFromSeasonPoints(surface, season)
-
-    } catch (error: any) {
-      console.error('❌ Error obteniendo ranking histórico:', error)
-      throw error
-    }
-  },
-
-  /**
-   * Actualizar team_season_points cuando cambian las posiciones
-   * Llamar desde autoRankingService
-   */
-  updateSeasonPointsForSurface: async (
-    surface: keyof SurfacePointsMap,
-    tournamentYear: number
-  ): Promise<{ success: boolean; message: string }> => {
-    try {
-      const season = formatSeason(tournamentYear)
-      console.log(`🔄 Actualizando team_season_points para ${season} - ${surface}...`)
-
-      // Recalcular y guardar puntos de la temporada
-      const result = await seasonPointsService.calculateAndSaveSeasonPoints(season)
-
-      return result
-
-    } catch (error: any) {
-      console.error('❌ Error actualizando season points:', error)
-      return {
-        success: false,
-        message: error.message || 'Error desconocido'
-      }
-    }
-  },
-
-  /**
    * Calcular ranking combinado (suma de múltiples superficies)
    */
   getCombinedRanking: async (
@@ -662,63 +605,6 @@ const hybridRankingService = {
       throw error
     }
   },
-
-  /**
-   * Comparar dos temporadas
-   */
-  compareSeasons: async (
-    season1: string,
-    season2: string,
-    surface: keyof SurfacePointsMap
-  ): Promise<{
-    season1_ranking: RankingEntry[]
-    season2_ranking: RankingEntry[]
-    changes: {
-      team_id: string
-      team_name: string
-      position_change: number
-      points_change: number
-    }[]
-  }> => {
-    try {
-      console.log(`📊 Comparando temporadas ${season1} y ${season2} - ${surface}...`)
-
-      // Obtener rankings de ambas temporadas
-      const [ranking1, ranking2] = await Promise.all([
-        hybridRankingService.getHistoricalRanking(season1, surface),
-        hybridRankingService.getHistoricalRanking(season2, surface)
-      ])
-
-      // Calcular cambios
-      const changes = ranking1.map(entry1 => {
-        const entry2 = ranking2.find(e => e.team_id === entry1.team_id)
-        
-        return {
-          team_id: entry1.team_id,
-          team_name: entry1.team_name,
-          position_change: entry2 
-            ? entry2.ranking_position - entry1.ranking_position 
-            : 0,
-          points_change: entry2
-            ? entry1.total_points - entry2.total_points
-            : entry1.total_points
-        }
-      })
-
-      // Ordenar por cambio de posición (más subida primero)
-      changes.sort((a, b) => b.position_change - a.position_change)
-
-      return {
-        season1_ranking: ranking1,
-        season2_ranking: ranking2,
-        changes
-      }
-
-    } catch (error: any) {
-      console.error('❌ Error comparando temporadas:', error)
-      throw error
-    }
-  }
 }
 
 export default hybridRankingService

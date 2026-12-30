@@ -61,47 +61,36 @@ Qué queda por hacer cuando Supabase esté conectado, y en qué orden. Escrito e
 - [ ] **Foto fija de cada cierre:** guardar posición y puntos de cada equipo, también por modalidad, con la fecha y quién cerró. Ahora se guardan el total global y la posición por modalidad, pero no los puntos por modalidad ni quién cerró, y un recálculo puede cambiarlo todo.
 - [ ] **Estado de cada subtemporada y temporada:** abierta o cerrada, guardado de forma explícita. Ahora se deduce de si hay ranking guardado.
 - [ ] **Reabrir:** una acción aparte para corregir algo ya cerrado, que deje constancia del cambio.
-- [ ] **Arreglar «Cerrar temporada»:** ahora intenta escribir en columnas que no existen en la base de datos. Debe exigir las cuatro subtemporadas cerradas y dejar listos los coeficientes de la temporada siguiente.
+- [x] **Arreglar «Cerrar temporada»:** hecho en el código. Exige las cuatro subtemporadas cerradas y deja listos los coeficientes de la temporada siguiente.
 - [ ] **Coeficientes que falten:** avisar en lugar de aplicar 1,0 en silencio.
 - [ ] **Todo o nada:** que un cierre que falle a medias no deje datos a medio guardar.
-- [ ] **Simplificar el panel:** ver el apartado siguiente.
+- [x] **Simplificar el panel:** hecho en el código; ver el apartado siguiente.
 
 ## Simplificar el panel
 
-Revisión hecha sobre el código. La mayor parte no depende de la base de datos y se puede adelantar.
+Hecho en la rama de trabajo, sin publicar y sin probar todavía con la base de datos real.
 
-**Flujo que debería quedar**
+**Flujo**
 
 1. Meter los resultados de los campeonatos.
-2. Cerrar la subtemporada. Ese botón hace todos los cálculos necesarios.
-3. Al terminar las cuatro, cerrar la temporada.
+2. Cerrar la subtemporada. Ese botón hace todos los cálculos.
+3. Al terminar las cuatro, cerrar la temporada. Se calculan los coeficientes regionales de la siguiente.
 
-Para corregir algo ya cerrado quedaría una sola acción aparte, «Recalcular todo», pensada para casos excepcionales.
+Si se corrige un resultado de una subtemporada cerrada de la temporada en curso, basta con pulsar «Recalcular» en ella. Para temporadas ya terminadas queda «Recalcular todo», solo para administradores.
 
-**Botones repetidos**
+**Quitado**
 
-| Ahora | Qué pasa | Propuesta |
-| --- | --- | --- |
-| Cerrar subtemporada | Calcula puntos y ranking, pero no revisa los puntos de cada puesto ni quita el aviso «Ranking desactualizado», que empuja a pulsar la actualización completa | Que haga todo y quite el aviso si no queda nada pendiente |
-| Actualización inteligente | Repite los cálculos de todas las temporadas, incluidas las cerradas | Dejarla como «Recalcular todo», solo para administradores y con aviso |
-| Regenerar puntos (temporada) | Es una parte de la actualización inteligente | Quitar |
-| Reconstruir rankings | Es una parte de la actualización inteligente | Quitar |
-| Recalcular coeficientes, en Temporadas | Es una parte de la actualización inteligente | Quitar |
-| Recalcular coeficientes, en Regiones | Hace lo mismo para una sola temporada | Quitar cuando los cierres calculen los coeficientes |
+- **Botones:** regenerar puntos, reconstruir rankings y los dos de recalcular coeficientes. «Actualización inteligente» pasa a ser «Recalcular todo».
+- **Pantallas:** el ranking del panel (ya está el público), las tres de resultados sueltos y la importación general. La exportación también: fallaba en todos los formatos. Si hace falta, se puede hacer de nuevo.
+- **Avisos:** queda uno solo, dice qué hay que recalcular y se quita al hacerlo. Ya no se pide actualizar cada siete días.
+- **Regiones:** el coeficiente de la ficha, que el cálculo no usaba. Los coeficientes por temporada siguen en la lista de regiones.
+- **Código:** servicios y funciones de versiones anteriores que no usaba ninguna pantalla.
 
-**Pantallas**
+**Pendiente**
 
-- [ ] **Ranking:** el «Ranking actual» del panel está fijado a 2024-25 y las temporadas están escritas a mano. Corregirlo o enlazar al ranking público.
-- [ ] **Temporadas y ranking:** las estadísticas salen vacías. Arreglarlas o quitarlas.
-- [ ] **Importar/Exportar:** la pestaña de importación general solo dice «en desarrollo». Quitarla.
-- [ ] **Resultados sueltos:** hay tres pantallas antiguas para crear, editar e importar resultados a las que ya no enlaza nada, y la de importar no funciona. Los resultados se meten desde el campeonato. Quitarlas.
-- [ ] **Avisos:** el de ranking desactualizado sale dos veces en la misma página, y los de «subtemporada completa» no se generan nunca.
-- [ ] **Panel de inicio:** pide «Actualizar ranking» a los siete días aunque no haya cambios. Quitar ese aviso. Las subtemporadas aparecen como «CE1 playa» o «CE2 playa»; deberían llamarse playa mixto, playa open y women, césped mixto, y césped open y women.
-- [ ] **Regiones:** la ficha permite editar un coeficiente que el cálculo no usa. Quitarlo o conectarlo con el coeficiente por temporada y modalidad.
-
-**Código antiguo**
-
-- [ ] Quitar los restos de versiones anteriores que ya no usa ninguna pantalla: otro recálculo del ranking, otro cierre de temporada y servicios escritos para un servidor anterior.
+- [ ] Probar los cierres y el aviso con una copia de los datos reales.
+- [ ] **Puntos sin resultados:** al recalcular la temporada en curso, un equipo sin resultados ya se queda a cero. «Recalcular todo» no lo hace en temporadas antiguas; antes hay que ver si existen puntos guardados sin sus resultados.
+- [ ] Guardar de forma explícita que una temporada está cerrada (fase 5). Ahora el botón comprueba que estén las cuatro subtemporadas, pero después no queda marcada como cerrada.
 
 ## Fase 6. Segunda revisión completa
 

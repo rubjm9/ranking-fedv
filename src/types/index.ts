@@ -411,13 +411,6 @@ export interface DashboardChart {
   type: 'pie' | 'bar' | 'line';
 }
 
-// Tipos para exportación
-export interface ExportOptions {
-  format: 'excel' | 'csv' | 'pdf';
-  filters?: RankingFilters;
-  includeDetails?: boolean;
-}
-
 // Tipos para búsqueda
 export interface SearchFilters {
   query: string;

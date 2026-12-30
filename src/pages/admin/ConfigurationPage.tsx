@@ -38,9 +38,8 @@ const ConfigurationPage: React.FC = () => {
             Los valores mostrados se calculan en tiempo real desde{' '}
             <code className="text-xs bg-amber-100 dark:bg-amber-950/50 px-1 rounded">tournamentUtils.ts</code> y{' '}
             <code className="text-xs bg-amber-100 dark:bg-amber-950/50 px-1 rounded">rankingCalculations.ts</code>.
-            Editar aquí no tendría efecto: haría falta cambiar el código y ejecutar el
-            recálculo de puntos y rankings desde{' '}
-            <span className="font-medium">Actualizar rankings</span>.
+            Para cambiarlos hay que modificar el código y usar después{' '}
+            <span className="font-medium">Recalcular todo</span> en Temporadas y ranking.
           </p>
         </div>
       </div>

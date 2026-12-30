@@ -1,6 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { Plus, Calendar, Upload, BarChart3 } from 'lucide-react'
+import { Plus, Calendar, Upload, TrendingUp } from 'lucide-react'
 
 const quickActions = [
   {
@@ -18,17 +18,17 @@ const quickActions = [
     iconClass: 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-300',
   },
   {
-    name: 'Importar resultados',
-    description: 'Subir resultados desde CSV/Excel',
+    name: 'Importar campeonatos',
+    description: 'Subir campeonatos y resultados desde CSV/Excel',
     icon: Upload,
     href: '/admin/import-export',
     iconClass: 'bg-accent-100 dark:bg-accent-950/50 text-accent-700 dark:text-accent-300',
   },
   {
-    name: 'Configuración',
-    description: 'Ajustar parámetros del sistema',
-    icon: BarChart3,
-    href: '/admin/configuration',
+    name: 'Temporadas y ranking',
+    description: 'Cerrar subtemporadas y temporada',
+    icon: TrendingUp,
+    href: '/admin/seasons',
     iconClass: 'bg-surface-muted text-content-muted',
   },
 ]

@@ -2,8 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Save, Calendar, MapPin, Trophy, Users, Plus, Trash2, Clipboard } from 'lucide-react'
-import subseasonDetectionService from '@/services/subseasonDetectionService'
-import { markRankingDirtyAfterEdit } from '@/services/rankingStateService'
+import rankingStateService from '@/services/rankingStateService'
 import {
   DndContext,
   closestCenter,
@@ -241,21 +240,9 @@ const NewTournamentPage: React.FC = () => {
       return tournamentsService.create(data)
     },
     onSuccess: async (_, variables) => {
-      const affectsCoefficients = variables.type === 'CE1' || variables.type === 'CE2'
-      void markRankingDirtyAfterEdit('Campeonato creado', { affectsCoefficients })
+      await rankingStateService.markAfterEdit([variables])
       queryClient.invalidateQueries({ queryKey: ['tournaments'] })
       queryClient.invalidateQueries({ queryKey: ['ranking-state'] })
-      queryClient.invalidateQueries({ queryKey: ['admin-notifications-pending'] })
-      // Verificar si hay subtemporadas/temporadas completadas (semiautomático)
-      if (variables.season) {
-        try {
-          await subseasonDetectionService.runFullCheck(variables.season)
-          queryClient.invalidateQueries({ queryKey: ['admin-notifications-pending'] })
-        } catch (error) {
-          console.warn('Error verificando subtemporadas:', error)
-        }
-      }
-      
       navigate('/admin/tournaments')
     },
     onError: (error: unknown) => {

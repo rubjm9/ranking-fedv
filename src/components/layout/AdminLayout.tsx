@@ -14,12 +14,11 @@ import {
   Home,
   TrendingUp,
   Shield,
-  Clock,
   History,
   UserCog
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import AdminNotificationBanner, { NotificationBadge } from '@/components/admin/AdminNotificationBanner'
+import RankingStaleBanner from '@/components/admin/RankingStaleBanner'
 import { useInertBackground } from '@/hooks/useInertBackground'
 
 const AdminLayout: React.FC = () => {
@@ -35,9 +34,8 @@ const AdminLayout: React.FC = () => {
     { name: 'Regiones', href: '/admin/regions', icon: MapPin },
     { name: 'Campeonatos', href: '/admin/tournaments', icon: Calendar },
     { name: 'Histórico', href: '/admin/historico', icon: History },
-    { name: 'Ranking', href: '/admin/ranking', icon: TrendingUp },
-    { name: 'Temporadas y ranking', href: '/admin/seasons', icon: Clock },
-    { name: 'Importar/Exportar', href: '/admin/import-export', icon: Upload },
+    { name: 'Temporadas y ranking', href: '/admin/seasons', icon: TrendingUp },
+    { name: 'Importar', href: '/admin/import-export', icon: Upload },
     { name: 'Configuración', href: '/admin/configuration', icon: Settings },
     ...(isAdmin
       ? [{ name: 'Usuarios', href: '/admin/users', icon: UserCog }]
@@ -220,9 +218,6 @@ const AdminLayout: React.FC = () => {
             </div>
 
             <div className="flex min-w-0 items-center gap-2 sm:gap-4">
-              {/* Badge de notificaciones */}
-              <NotificationBadge />
-
               <Link
                 to="/"
                 className="inline-flex min-h-[44px] shrink-0 items-center gap-1 touch-manipulation rounded-lg px-1 text-sm text-content-muted transition-colors duration-200 hover:text-content focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
@@ -247,9 +242,8 @@ const AdminLayout: React.FC = () => {
         <main className="flex-1">
           <div className="py-6">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              {/* Banner de notificaciones de administración */}
-              <AdminNotificationBanner className="mb-6" />
-              
+              <RankingStaleBanner />
+
               <Outlet />
             </div>
           </div>

@@ -55,7 +55,7 @@ const DashboardSystemPanel: React.FC<DashboardSystemPanelProps> = ({
             </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-sm text-content-muted">Temporada activa</span>
+            <span className="text-sm text-content-muted">Último ranking publicado</span>
             <span className="text-sm font-medium text-content">{health?.currentSeason ?? '—'}</span>
           </div>
           <div className="flex items-center justify-between">

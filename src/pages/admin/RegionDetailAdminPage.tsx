@@ -4,7 +4,6 @@ import { useQuery } from '@tanstack/react-query'
 import { 
   ArrowLeft, 
   Edit, 
-  Calculator, 
   Users, 
   Trophy,
   BarChart3
@@ -14,7 +13,7 @@ import { regionsService, Region } from '@/services/apiService'
 import DetailHeaderSkeleton from '@/components/ui/DetailHeaderSkeleton'
 import StatsGridSkeleton from '@/components/ui/StatsGridSkeleton'
 import TableSkeleton from '@/components/ui/TableSkeleton'
-import { formatCoefficient, formatInteger } from '@/utils/rankingCalculations'
+import { formatInteger } from '@/utils/rankingCalculations'
 
 const RegionDetailAdminPage: React.FC = () => {
   const navigate = useNavigate()
@@ -93,18 +92,7 @@ const RegionDetailAdminPage: React.FC = () => {
                 <span className="block text-sm font-medium text-content-muted mb-2">Nombre</span>
                 <p className="text-lg font-medium text-content">{region.name}</p>
               </div>
-              
-              
-              <div>
-                <span className="block text-sm font-medium text-content-muted mb-2">Coeficiente</span>
-                <div className="flex items-center">
-                  <span className={`text-lg font-bold ${getCoefficientColor(region.coefficient)}`}>
-                    {formatCoefficient(region.coefficient)}
-                  </span>
-                  <Calculator className="h-4 w-4 ml-2 text-content-subtle" />
-                </div>
-              </div>
-              
+
               <div>
                 <span className="block text-sm font-medium text-content-muted mb-2">Fecha de Creación</span>
                 <p className="text-sm text-content">
@@ -219,13 +207,6 @@ const RegionDetailAdminPage: React.FC = () => {
       </div>
     </div>
   )
-}
-
-const getCoefficientColor = (coefficient: number) => {
-  if (coefficient >= 1.5) return 'text-green-600 dark:text-green-300'
-  if (coefficient >= 1.0) return 'text-blue-600 dark:text-blue-300'
-  if (coefficient >= 0.8) return 'text-yellow-600 dark:text-yellow-300'
-  return 'text-red-600 dark:text-red-300'
 }
 
 export default RegionDetailAdminPage

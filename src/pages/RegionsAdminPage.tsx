@@ -4,7 +4,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { 
   Plus, 
   MapPin, 
-  Calculator, 
   Loader2,
   AlertTriangle
 } from 'lucide-react'
@@ -28,7 +27,6 @@ const RegionsAdminPage: React.FC = () => {
   const queryClient = useQueryClient()
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [selectedRegion, setSelectedRegion] = useState<Region | null>(null)
-  const [isRecalculating, setIsRecalculating] = useState(false)
   const [selectedSeason, setSelectedSeason] = useState('')
 
   // Obtener regiones desde la API
@@ -115,24 +113,6 @@ const RegionsAdminPage: React.FC = () => {
     }
   })
 
-  // Mutación para recalcular coeficientes
-  const recalculateMutation = useMutation({
-    mutationFn: async () => {
-      if (!selectedSeason) throw new Error('Selecciona una temporada')
-      return seasonService.calculateAndSaveRegionalCoefficients(selectedSeason)
-    },
-    onSuccess: (result) => {
-      queryClient.invalidateQueries({ queryKey: ['regions'] })
-      queryClient.invalidateQueries({ queryKey: ['regional-coefficients'] })
-      toast.success(`${result.saved} coeficientes guardados para ${result.season}`)
-      setIsRecalculating(false)
-    },
-    onError: (error: any) => {
-      toast.error(error.response?.data?.message || 'Error al recalcular coeficientes')
-      setIsRecalculating(false)
-    }
-  })
-
   const regions = regionsData?.data || []
 
   const handleDelete = (region: Region) => {
@@ -144,11 +124,6 @@ const RegionsAdminPage: React.FC = () => {
     if (selectedRegion) {
       deleteRegionMutation.mutate(selectedRegion.id)
     }
-  }
-
-  const handleRecalculateCoefficients = () => {
-    setIsRecalculating(true)
-    recalculateMutation.mutate()
   }
 
   if (error) {
@@ -174,18 +149,6 @@ const RegionsAdminPage: React.FC = () => {
         subtitle="Gestiona las regiones del ranking FEDV"
         actions={
           <div className="flex gap-3">
-            <button
-              onClick={handleRecalculateCoefficients}
-              disabled={isRecalculating}
-              className="flex items-center gap-2 px-4 py-2 bg-emerald-700 text-white rounded-lg hover:bg-emerald-800 disabled:opacity-50 transition-colors"
-            >
-              {isRecalculating ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Calculator className="w-4 h-4" />
-              )}
-              Recalcular coeficientes
-            </button>
             <button
               onClick={() => navigate('/admin/regions/new')}
               className="btn-primary flex items-center gap-2"

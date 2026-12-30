@@ -11,6 +11,7 @@ import {
   Clock,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import rankingStateService from '@/services/rankingStateService'
 import { tournamentsService, supabase } from '../services/apiService'
 import ActionButtonGroup from '../components/ui/ActionButtonGroup'
 import Modal from '@/components/ui/Modal'
@@ -82,7 +83,9 @@ const TournamentsAdminPage: React.FC = () => {
       const result = await tournamentsService.delete(id)
       return result
     },
-    onSuccess: () => {
+    onSuccess: async () => {
+      if (selectedTournament) await rankingStateService.markAfterEdit([selectedTournament])
+      queryClient.invalidateQueries({ queryKey: ['ranking-state'] })
       queryClient.invalidateQueries({ queryKey: ['tournaments'] })
       toast.success('Campeonato eliminado exitosamente')
       setShowDeleteModal(false)
@@ -90,7 +93,8 @@ const TournamentsAdminPage: React.FC = () => {
     },
     onError: (error: any) => {
       console.error('Error al eliminar campeonato:', error)
-      if (error.message?.includes('409')) {
+      // 23503: la base de datos no deja borrarlo porque tiene resultados.
+      if (error.code === '23503') {
         setShowDeleteModal(false)
         setShowDeletePositionsModal(true)
       } else {
@@ -102,26 +106,20 @@ const TournamentsAdminPage: React.FC = () => {
   // Mutación para eliminar posiciones de un torneo
   const deletePositionsMutation = useMutation({
     mutationFn: async (id: string) => {
-      // Eliminar todas las posiciones del torneo
-      const { data: positions } = await supabase
+      const { error, count } = await supabase
         .from('positions')
-        .select('id')
+        .delete({ count: 'exact' })
         .eq('tournamentId', id)
-      
-      if (positions && positions.length > 0) {
-        const { error } = await supabase
-          .from('positions')
-          .delete()
-          .eq('tournamentId', id)
-        
-        if (error) throw error
-      }
-      
-      return { success: true, message: 'Posiciones eliminadas exitosamente' }
+
+      if (error) throw error
+      return count ?? 0
     },
-    onSuccess: (data) => {
+    onSuccess: async (deleted) => {
+      if (selectedTournament) await rankingStateService.markAfterEdit([selectedTournament])
+      queryClient.invalidateQueries({ queryKey: ['ranking-state'] })
       queryClient.invalidateQueries({ queryKey: ['tournaments'] })
-      toast.success(`Se eliminaron ${data.data.deletedPositions} posiciones del campeonato`)
+      queryClient.invalidateQueries({ queryKey: ['positions'] })
+      toast.success(`Se eliminaron ${deleted} posiciones del campeonato`)
       setShowDeletePositionsModal(false)
       setSelectedTournament(null)
     },

@@ -9,10 +9,10 @@ import { supabase } from './supabaseService'
 import { homePageService } from './homePageService'
 import hybridRankingService from './hybridRankingService'
 import subseasonAdminService, { type SubseasonId } from './subseasonAdminService'
-import subseasonDetectionService from './subseasonDetectionService'
 import rankingStateService from './rankingStateService'
-import rankingService from './rankingService'
+import publishedSeasonsService from './publishedSeasonsService'
 import { getYearFromSeason } from '@/utils/tournamentUtils'
+import { SUBSEASON_NAMES } from '@/utils/subseasons'
 import type {
   DashboardActionItem,
   DashboardActivityItem,
@@ -21,13 +21,6 @@ import type {
   DashboardStats,
   DashboardSubseasonStatus,
 } from '@/types'
-
-const SUBSEASON_CHIP_LABELS: Record<SubseasonId, string> = {
-  1: 'CE1 playa',
-  2: 'CE2 playa',
-  3: 'CE1 césped',
-  4: 'CE2 césped',
-}
 
 function formatChangeLabel(delta: number): { change: string; changeType: DashboardStatChangeType } {
   if (delta > 0) return { change: `+${delta}`, changeType: 'positive' }
@@ -48,9 +41,9 @@ function formatRankingStatFootnote(
       addSuffix: true,
       locale: es,
     })
-    return `Rankings reconstruidos ${rebuildLabel}`
+    return `Rankings calculados ${rebuildLabel}`
   } catch {
-    return 'Rankings pendientes de reconstruir'
+    return 'Rankings pendientes de calcular'
   }
 }
 
@@ -115,6 +108,27 @@ async function getMonthlyDeltas(seasonYear: number): Promise<{ teamsChange: numb
   }
 }
 
+/** Equipos con puntos en el último ranking global publicado de la temporada. */
+async function countTeamsWithRanking(season: string): Promise<number> {
+  if (!supabase) return 0
+
+  const last = (await publishedSeasonsService.getPublished()).get(season)
+  if (!last) return 0
+
+  const { count, error } = await supabase
+    .from('team_season_rankings')
+    .select('team_id', { count: 'exact', head: true })
+    .eq('season', season)
+    .gt(`subupdate_${last}_global_points`, 0)
+
+  if (error) {
+    console.error('Error contando equipos con ranking:', error)
+    return 0
+  }
+
+  return count ?? 0
+}
+
 async function countTournamentsForSeason(seasonYear: number): Promise<number> {
   if (!supabase) return 0
 
@@ -133,12 +147,15 @@ async function countTournamentsForSeason(seasonYear: number): Promise<number> {
 
 export const dashboardService = {
   async getDashboardStats(): Promise<DashboardStats> {
-    const season = await hybridRankingService.getMostRecentSeason()
+    const [season, rankingSeason] = await Promise.all([
+      subseasonAdminService.getSeasonInProgress(),
+      hybridRankingService.getMostRecentSeason(),
+    ])
     const seasonYear = getYearFromSeason(season)
 
     const [mainStats, monitorData, tournamentsThisSeason, deltas] = await Promise.all([
       homePageService.getMainStats(),
-      subseasonAdminService.getMonitorData(season),
+      subseasonAdminService.getMonitorData(rankingSeason),
       countTournamentsForSeason(seasonYear),
       getMonthlyDeltas(seasonYear),
     ])
@@ -178,7 +195,7 @@ export const dashboardService = {
           href: '/admin/regions',
         },
         {
-          name: 'Campeonatos este año',
+          name: `Campeonatos ${season}`,
           value: tournamentsThisSeason,
           change: tournamentsDelta.change,
           changeType: tournamentsDelta.changeType,
@@ -187,9 +204,9 @@ export const dashboardService = {
         {
           name: 'Ranking actualizado',
           value: lastRankingUpdateLabel,
-          change: season,
+          change: rankingSeason,
           changeType: 'neutral',
-          href: '/admin/ranking',
+          href: '/admin/seasons',
           footnote: rankingFootnote,
         },
       ],
@@ -197,7 +214,7 @@ export const dashboardService = {
   },
 
   async getRecentActivity(): Promise<DashboardActivityItem[]> {
-    const [recentTeams, recentTournaments, notifications] = await Promise.all([
+    const [recentTeams, recentTournaments] = await Promise.all([
       supabase
         ? supabase
             .from('teams')
@@ -206,7 +223,6 @@ export const dashboardService = {
             .limit(3)
         : Promise.resolve({ data: [], error: null }),
       homePageService.getCompletedTournaments(3),
-      subseasonDetectionService.getPendingNotifications(),
     ])
 
     const teamItems: DashboardActivityItem[] = (recentTeams.data ?? []).map((team) => ({
@@ -225,24 +241,15 @@ export const dashboardService = {
       href: `/admin/tournaments/${tournament.id}`,
     }))
 
-    const notificationItems: DashboardActivityItem[] = notifications.slice(0, 3).map((notification) => ({
-      type: 'notification',
-      action: notification.title,
-      details: notification.message,
-      timestamp: notification.created_at,
-      href: notification.action_url || '/admin/seasons',
-    }))
-
-    return [...teamItems, ...tournamentItems, ...notificationItems]
+    return [...teamItems, ...tournamentItems]
       .filter((item) => item.timestamp)
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
       .slice(0, 6)
   },
 
   async getActionableItems(): Promise<DashboardActionItem[]> {
-    const season = await hybridRankingService.getMostRecentSeason()
-    const [notifications, monitorData, rankingState] = await Promise.all([
-      subseasonDetectionService.getPendingNotifications(),
+    const season = await subseasonAdminService.getSeasonInProgress()
+    const [monitorData, rankingState] = await Promise.all([
       subseasonAdminService.getMonitorData(season),
       rankingStateService.getRankingState(),
     ])
@@ -252,23 +259,11 @@ export const dashboardService = {
     if (rankingState.isDirty) {
       items.push({
         title: 'Ranking desactualizado',
-        description: rankingState.reason || 'Hay cambios en campeonatos que no se han reflejado en el ranking',
+        description: rankingState.message ?? '',
         href: '/admin/seasons',
         priority: 'high',
       })
     }
-
-    notifications
-      .filter((n) => n.type !== 'ranking_stale')
-      .slice(0, 3)
-      .forEach((notification) => {
-      items.push({
-        title: notification.title,
-        description: notification.message,
-        href: notification.action_url || '/admin/seasons',
-        priority: 'high',
-      })
-    })
 
     const tournamentsWithoutResults = monitorData.flatTournaments.filter((t) => t.positionCount === 0)
     if (tournamentsWithoutResults.length > 0) {
@@ -284,34 +279,14 @@ export const dashboardService = {
       })
     }
 
-    if (!rankingState.isDirty && monitorData.lastRankingRebuild) {
-      const daysSinceUpdate =
-        (Date.now() - new Date(monitorData.lastRankingRebuild).getTime()) / (1000 * 60 * 60 * 24)
-      if (daysSinceUpdate > 7) {
-        items.push({
-          title: 'Actualizar ranking',
-          description: `El ranking lleva ${Math.floor(daysSinceUpdate)} días sin reconstruirse`,
-          href: '/admin/seasons',
-          priority: 'medium',
-        })
-      }
-    } else if (!rankingState.isDirty && monitorData.lastPointsUpdate) {
-      items.push({
-        title: 'Actualizar ranking',
-        description: 'Hay puntos recalculados pero el ranking público no se ha reconstruido',
-        href: '/admin/seasons',
-        priority: 'high',
-      })
-    }
-
     return items
   },
 
   async getSystemHealth(): Promise<DashboardHealth> {
     const season = await hybridRankingService.getMostRecentSeason()
-    const [monitorData, rankingStats, mainStats, dbCheck] = await Promise.all([
+    const [monitorData, teamsWithRanking, mainStats, dbCheck] = await Promise.all([
       subseasonAdminService.getMonitorData(season),
-      rankingService.getRankingStats(),
+      countTeamsWithRanking(season),
       homePageService.getMainStats(),
       supabase
         ? supabase.from('teams').select('id').limit(1)
@@ -324,18 +299,18 @@ export const dashboardService = {
       lastRankingRebuild: monitorData.lastRankingRebuild,
       lastPointsUpdate: monitorData.lastPointsUpdate,
       currentSeason: season,
-      teamsWithRanking: rankingStats.teams_with_points ?? 0,
+      teamsWithRanking,
       totalTeamsInRanking: mainStats.totalTeams ?? 0,
     }
   },
 
   async getSubseasonStatus(): Promise<DashboardSubseasonStatus> {
-    const season = await hybridRankingService.getMostRecentSeason()
+    const season = await subseasonAdminService.getSeasonInProgress()
     const monitorData = await subseasonAdminService.getMonitorData(season)
 
     const chips = ([1, 2, 3, 4] as SubseasonId[]).map((id) => ({
       id,
-      label: SUBSEASON_CHIP_LABELS[id],
+      label: SUBSEASON_NAMES[id],
       closed: monitorData.subseasonClosed[id],
     }))
 

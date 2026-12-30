@@ -495,35 +495,6 @@ const teamSeasonRankingsService = {
   },
 
   /**
-   * Obtiene todos los rankings de un equipo para una temporada
-   */
-  getTeamSeasonRankings: async (teamId: string, season: string): Promise<TeamSeasonRanking | null> => {
-    try {
-      if (!supabase) {
-        throw new Error('Supabase no está configurado')
-      }
-
-      // maybeSingle(): que un equipo no tenga fila en esa temporada es normal;
-      // con single() PostgREST devuelve 406 y ensucia la consola.
-      const { data, error } = await supabase
-        .from('team_season_rankings')
-        .select('*')
-        .eq('team_id', teamId)
-        .eq('season', season)
-        .maybeSingle()
-
-      if (error) {
-        throw error
-      }
-
-      return data
-    } catch (error) {
-      console.error('Error obteniendo rankings de equipo:', error)
-      return null
-    }
-  },
-
-  /**
    * Obtiene el ranking de una superficie con cambios de posición pre-calculados
    * Optimizado: No requiere cálculos adicionales en el frontend
    */

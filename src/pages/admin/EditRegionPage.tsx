@@ -1,12 +1,11 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Save, MapPin, Calculator, Users, Trash2 } from 'lucide-react'
+import { ArrowLeft, Save, MapPin, Users, Trash2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { regionsService } from '@/services/apiService'
 import { Region } from '@/types'
 import FormSkeleton from '@/components/ui/FormSkeleton'
-import { formatCoefficient } from '@/utils/rankingCalculations'
 
 // Interfaz extendida para el admin con propiedades adicionales
 interface RegionWithDetails extends Region {
@@ -86,11 +85,6 @@ const EditRegionPage: React.FC = () => {
       newErrors.name = 'El nombre de la región es requerido'
     }
 
-
-    if (formData.coefficient < 0.5 || formData.coefficient > 2.0) {
-      newErrors.coefficient = 'El coeficiente debe estar entre 0.5 y 2.0'
-    }
-
     setErrors(newErrors)
     return Object.keys(newErrors).length === 0
   }
@@ -107,7 +101,6 @@ const EditRegionPage: React.FC = () => {
     try {
       await regionsService.update(formData.id, {
         name: formData.name,
-        coefficient: formData.coefficient,
         description: formData.description
       })
       
@@ -143,14 +136,6 @@ const EditRegionPage: React.FC = () => {
     if (errors[field]) {
       setErrors(prev => ({ ...prev, [field]: '' }))
     }
-  }
-
-  const getCoefficientColor = (coefficient: number | undefined) => {
-    if (typeof coefficient !== 'number') return 'text-content-muted'
-    if (coefficient >= 1.5) return 'text-green-600 dark:text-green-300'
-    if (coefficient >= 1.0) return 'text-blue-600 dark:text-blue-300'
-    if (coefficient >= 0.8) return 'text-yellow-600 dark:text-yellow-300'
-    return 'text-red-600 dark:text-red-300'
   }
 
   if (isLoading) {
@@ -189,7 +174,7 @@ const EditRegionPage: React.FC = () => {
       </div>
 
       {/* Region Stats */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
         <div className="bg-surface rounded-lg shadow-sm border border-line p-6">
           <div className="flex items-center">
             <div className="p-2 bg-blue-100 dark:bg-blue-950/50 rounded-lg">
@@ -209,32 +194,6 @@ const EditRegionPage: React.FC = () => {
             <div className="ml-4">
               <p className="text-sm font-medium text-content-muted">Campeonatos</p>
               <p className="page-header-title">{formData._count?.tournaments || 0}</p>
-            </div>
-          </div>
-        </div>
-        <div className="bg-surface rounded-lg shadow-sm border border-line p-6">
-          <div className="flex items-center">
-            <div className="p-2 bg-purple-100 dark:bg-purple-950/50 rounded-lg">
-              <Calculator className="h-6 w-6 text-purple-600 dark:text-purple-300" />
-            </div>
-            <div className="ml-4">
-              <p className="text-sm font-medium text-content-muted">Coeficiente</p>
-              <p className={`text-2xl font-bold ${getCoefficientColor(formData.coefficient)}`}>
-                {formatCoefficient(typeof formData.coefficient === 'number' ? formData.coefficient : 1)}
-              </p>
-            </div>
-          </div>
-        </div>
-        <div className="bg-surface rounded-lg shadow-sm border border-line p-6">
-          <div className="flex items-center">
-            <div className="p-2 bg-orange-100 dark:bg-orange-950/50 rounded-lg">
-              <Calculator className="h-6 w-6 text-orange-600 dark:text-orange-300" />
-            </div>
-            <div className="ml-4">
-              <p className="text-sm font-medium text-content-muted">Promedio Puntos</p>
-              <p className="page-header-title">
-                {formData._count?.teams > 0 ? 'N/A' : '0.0'}
-              </p>
             </div>
           </div>
         </div>
@@ -273,71 +232,6 @@ const EditRegionPage: React.FC = () => {
                 )}
               </div>
 
-            </div>
-          </div>
-
-          {/* Coefficient */}
-          <div>
-            <h3 className="text-lg font-medium text-content mb-4">Configuración del Ranking</h3>
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Coefficient */}
-              <div>
-                <label htmlFor="coefficient" className="block text-sm font-medium text-content-muted mb-2">
-                  Coeficiente Regional *
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <Calculator className="h-5 w-5 text-content-subtle" />
-                  </div>
-                  <input
-                    type="number"
-                    id="coefficient"
-                    value={formData.coefficient}
-                    onChange={(e) => handleInputChange('coefficient', parseFloat(e.target.value))}
-                    step="0.1"
-                    min="0.5"
-                    max="2.0"
-                    className={`block w-full pl-10 pr-3 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-colors ${
-                      errors.coefficient ? 'border-red-300 bg-red-50 dark:bg-red-950/40' : 'border-line-strong'
-                    }`}
-                  />
-                </div>
-                {errors.coefficient && (
-                  <p className="mt-1 text-sm text-red-600 dark:text-red-300">{errors.coefficient}</p>
-                )}
-                <p className="mt-1 text-sm text-content-subtle">
-                  Multiplicador para los puntos de los equipos de esta región (0.5 - 2.0)
-                </p>
-              </div>
-
-              {/* Coefficient Visual Indicator */}
-              <div>
-                <span className="block text-sm font-medium text-content-muted mb-2">
-                  Indicador Visual
-                </span>
-                <div className="flex items-center space-x-4 p-4 bg-surface-muted rounded-lg">
-                  <div className="flex items-center">
-                    <span className="text-sm font-medium text-content-muted mr-2">Valor:</span>
-                    <span className={`text-lg font-bold ${getCoefficientColor(formData.coefficient)}`}>
-                      {formatCoefficient(typeof formData.coefficient === 'number' ? formData.coefficient : 1)}
-                    </span>
-                  </div>
-                  <div className="flex items-center">
-                    <span className="text-sm font-medium text-content-muted mr-2">Nivel:</span>
-                    <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                      formData.coefficient >= 1.5 ? 'bg-green-100 dark:bg-green-950/50 text-green-800 dark:text-green-300' :
-                      formData.coefficient >= 1.0 ? 'bg-blue-100 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300' :
-                      formData.coefficient >= 0.8 ? 'bg-yellow-100 dark:bg-yellow-950/50 text-yellow-800 dark:text-yellow-300' :
-                      'bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300'
-                    }`}>
-                      {formData.coefficient >= 1.5 ? 'Alto' :
-                       formData.coefficient >= 1.0 ? 'Medio' :
-                       formData.coefficient >= 0.8 ? 'Bajo' : 'Muy Bajo'}
-                    </span>
-                  </div>
-                </div>
-              </div>
             </div>
           </div>
 

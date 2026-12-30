@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs'
+import rankingStateService, { type EditedTournament } from './rankingStateService'
 import { tournamentsService, teamsService, regionsService } from './apiService'
 import { getPointsForPosition, getOffsetForTournament, getCE2OffsetFromParent, DEFAULT_DIVISION_SIZE } from '@/utils/tournamentUtils'
 
@@ -361,6 +362,7 @@ export const tournamentImportService = {
       }
 
       let tournamentsCreated = 0
+      const imported: EditedTournament[] = []
       let positionsCreated = 0
       const errors: string[] = []
 
@@ -432,6 +434,7 @@ export const tournamentImportService = {
           const tournamentResponse = await tournamentsService.create(tournamentData)
           const tournamentId = tournamentResponse.data.id
           tournamentsCreated++
+          imported.push({ year, surface: row.superficie, category: row.categoria })
 
           // Crear posiciones (hasta 30 para torneos regionales)
           const positions = []
@@ -471,6 +474,8 @@ export const tournamentImportService = {
           errors.push(`Error al crear campeonato '${row.nombre}': ${error}`)
         }
       }
+
+      await rankingStateService.markAfterEdit(imported)
 
       return {
         success: errors.length === 0,

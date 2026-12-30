@@ -1,12 +1,15 @@
 /**
- * Servicio unificado para actualizar rankings
- * Centraliza todas las operaciones de actualización en una sola función
+ * Las tres operaciones del panel sobre el ranking: cerrar (o recalcular) una
+ * subtemporada, cerrar la temporada y, solo para corregir, recalcularlo todo.
  */
 
 import seasonPointsService from './seasonPointsService'
 import teamSeasonRankingsService from './teamSeasonRankingsService'
 import seasonService from './seasonService'
 import rankingStateService from './rankingStateService'
+import publishedSeasonsService from './publishedSeasonsService'
+import { SUBSEASON_NAMES, getCloseSeasonBlockReason } from '@/utils/subseasons'
+import type { Subupdate } from '@/utils/coefficientCalculator'
 
 export interface UpdateStepResult {
   success: boolean
@@ -31,12 +34,63 @@ const emptySteps = (): UpdateResult['steps'] => ({
   rebuildRankings: { success: false, message: '', totalUpdated: 0 },
 })
 
+/** Los cálculos ya están guardados: que falle el aviso no invalida el resultado. */
+const updateNotice = async (action: () => Promise<void>): Promise<void> => {
+  try {
+    await action()
+  } catch (error) {
+    console.warn('No se pudo actualizar el aviso de ranking desactualizado:', error)
+  }
+}
+
 const rankingUpdateService = {
   /**
-   * Pipeline completo: posiciones → coeficientes regionales → puntos por temporada → rankings públicos
+   * Cierra una subtemporada, o la recalcula si ya estaba cerrada, con todos los
+   * pasos: puntos de cada puesto, puntos de la temporada, puestos por modalidad y
+   * ranking global. El orden de cierre se comprueba antes, en la pantalla.
+   */
+  async closeSubseason(season: string, subseason: Subupdate): Promise<UpdateStepResult> {
+    const steps = [
+      () => seasonPointsService.recomputePositionPoints(season),
+      () => seasonPointsService.calculateAndSaveSeasonPoints(season, undefined, { resetMissing: true }),
+      () => seasonPointsService.calculateSubseasonRankings(season, subseason),
+      () => teamSeasonRankingsService.closeSubseason(season, subseason),
+    ]
+    for (const step of steps) {
+      const result = await step()
+      if (!result.success) return { success: false, message: result.message }
+    }
+    await updateNotice(() => rankingStateService.clearSubseason(season, subseason))
+    return { success: true, message: `${SUBSEASON_NAMES[subseason]} ${season}: ranking actualizado` }
+  },
+
+  /**
+   * Cierra la temporada: con las cuatro subtemporadas cerradas, calcula los
+   * coeficientes regionales que se aplicarán la temporada siguiente.
+   */
+  async closeSeason(season: string): Promise<UpdateStepResult> {
+    const published = await publishedSeasonsService.getPublished({ fresh: true })
+    const blockReason = getCloseSeasonBlockReason(season, published)
+    if (blockReason) return { success: false, message: blockReason }
+
+    const result = await seasonService.calculateAndSaveRegionalCoefficients(season)
+    if (result.saved === 0 || result.failed > 0) {
+      return {
+        success: false,
+        message: `No se han podido guardar los coeficientes regionales de ${season}${result.errors.length ? `: ${result.errors.join('; ')}` : ''}`,
+      }
+    }
+    return {
+      success: true,
+      message: `Temporada ${season} cerrada: ${result.saved} coeficientes regionales listos para la siguiente`,
+    }
+  },
+
+  /**
+   * Recalcula todas las temporadas, también las cerradas: posiciones → coeficientes regionales → puntos por temporada → rankings públicos
    */
   async rebuildEverything(): Promise<UpdateResult> {
-    console.log('🚀 Iniciando actualización inteligente del ranking...')
+    console.log('🚀 Recalculando todo el ranking...')
 
     const result: UpdateResult = {
       success: false,
@@ -46,7 +100,7 @@ const rankingUpdateService = {
 
     try {
       console.log('🧮 Paso 1: Recalculando puntos de posiciones...')
-      const recomputeResult = await seasonPointsService.recomputeAllPositionPoints()
+      const recomputeResult = await seasonPointsService.recomputePositionPoints()
       result.steps.recomputePositions = {
         success: recomputeResult.success,
         message: recomputeResult.message,
@@ -95,65 +149,16 @@ const rankingUpdateService = {
       }
 
       result.success = true
-      result.message = `Actualización completada: ${regenerateResult.seasons.length} temporadas, ${rankingsResult.totalUpdated} registros de ranking`
+      result.message = `Recálculo completado: ${regenerateResult.seasons.length} temporadas, ${rankingsResult.totalUpdated} registros de ranking`
 
-      await rankingStateService.markRankingClean()
-      console.log('🎉 Actualización inteligente finalizada')
+      await updateNotice(() => rankingStateService.clearAll())
+      console.log('🎉 Recálculo completo finalizado')
       return result
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Error desconocido'
-      console.error('❌ Error en actualización inteligente:', error)
+      console.error('❌ Error al recalcular todo:', error)
       result.message = `Error crítico: ${message}`
       return result
-    }
-  },
-
-  /** Alias de compatibilidad */
-  async updateCompleteRankingSystem(): Promise<UpdateResult> {
-    return rankingUpdateService.rebuildEverything()
-  },
-
-  /**
-   * Solo reconstruye team_season_rankings desde puntos ya guardados
-   */
-  async syncCurrentRankingsOnly(): Promise<{ success: boolean; message: string }> {
-    console.log('🏆 Reconstruyendo rankings desde team_season_points...')
-
-    try {
-      const result = await teamSeasonRankingsService.recalculateAllSeasons()
-
-      if (result.success) {
-        return {
-          success: true,
-          message: `${result.totalUpdated} registros de ranking reconstruidos`,
-        }
-      }
-      return { success: false, message: result.message }
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Error desconocido'
-      return { success: false, message: `Error: ${message}` }
-    }
-  },
-
-  /**
-   * Solo recalcula y guarda coeficientes regionales de todas las temporadas
-   */
-  async recalculateRegionalCoefficientsOnly(): Promise<{
-    success: boolean
-    message: string
-    totalSaved: number
-  }> {
-    try {
-      const results = await seasonService.backfillRegionalCoefficients()
-      const totalSaved = results.reduce((sum, r) => sum + r.count, 0)
-      return {
-        success: true,
-        message: `${totalSaved} coeficientes guardados`,
-        totalSaved,
-      }
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Error desconocido'
-      return { success: false, message, totalSaved: 0 }
     }
   },
 }

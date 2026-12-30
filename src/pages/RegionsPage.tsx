@@ -232,9 +232,8 @@ const RegionsPage = () => {
           <Clock className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
           {isAdmin ? (
             <p>
-              No hay coeficientes guardados para la temporada {referenceSeason}. Ejecuta{' '}
-              <strong>Reconstruir todo el sistema</strong> en Admin → Temporadas (con sesión iniciada) o{' '}
-              <code className="rounded bg-surface/70 px-1">npm run backfill-regional-coefficients</code>.
+              No hay coeficientes guardados para la temporada {referenceSeason}. Se calculan al cerrar esa temporada
+              en el panel, en <strong>Temporadas y ranking</strong>.
             </p>
           ) : (
             <p>

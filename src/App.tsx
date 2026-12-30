@@ -55,16 +55,12 @@ const TeamsAdminPage = lazy(() => import('@/pages/TeamsAdminPage'))
 const RegionsAdminPage = lazy(() => import('@/pages/RegionsAdminPage'))
 const TournamentsAdminPage = lazy(() => import('@/pages/TournamentsAdminPage'))
 const ConfigurationPage = lazy(() => import('@/pages/admin/ConfigurationPage'))
-const ImportExportPage = lazy(() => import('@/pages/admin/ImportExportPage'))
+const TournamentImportPage = lazy(() => import('@/components/import/TournamentImportPage'))
 const SeasonManagementPage = lazy(() => import('@/pages/admin/SeasonManagementPage'))
-const RankingAdminPageHybrid = lazy(() => import('@/pages/admin/RankingAdminPageHybrid'))
 const NewTeamPage = lazy(() => import('@/pages/admin/NewTeamPage'))
 const NewTournamentPage = lazy(() => import('@/pages/admin/NewTournamentPage'))
 const NewRegionPage = lazy(() => import('@/pages/admin/NewRegionPage'))
-const NewResultPage = lazy(() => import('@/pages/admin/NewResultPage'))
-const EditResultPage = lazy(() => import('@/pages/admin/EditResultPage'))
 const TournamentDetailAdminPage = lazy(() => import('@/pages/admin/TournamentDetailAdminPage'))
-const ImportResultsPage = lazy(() => import('@/pages/admin/ImportResultsPage'))
 const EditTeamPage = lazy(() => import('@/pages/admin/EditTeamPage'))
 const EditTournamentPage = lazy(() => import('@/pages/admin/EditTournamentPage'))
 const EditRegionPage = lazy(() => import('@/pages/admin/EditRegionPage'))
@@ -170,13 +166,10 @@ function App() {
               <Route path="tournaments/new" element={<NewTournamentPage />} />
               <Route path="tournaments/:id" element={<TournamentDetailAdminPage />} />
               <Route path="tournaments/:id/edit" element={<EditTournamentPage />} />
-              <Route path="tournaments/:tournamentId/results/new" element={<NewResultPage />} />
-              <Route path="tournaments/:tournamentId/results/import" element={<ImportResultsPage />} />
-              <Route path="results/:id/edit" element={<EditResultPage />} />
-              <Route path="ranking" element={<RankingAdminPageHybrid />} />
+              <Route path="ranking" element={<Navigate to="/admin/seasons" replace />} />
               <Route path="ranking-update" element={<Navigate to="/admin/seasons" replace />} />
                   <Route path="configuration" element={<ConfigurationPage />} />
-              <Route path="import-export" element={<ImportExportPage />} />
+              <Route path="import-export" element={<TournamentImportPage />} />
               <Route path="seasons" element={<SeasonManagementPage />} />
               <Route
                 path="users"

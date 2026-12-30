@@ -21,6 +21,10 @@ export const SUBSEASON_NAMES: Record<Subupdate, string> = {
   4: 'Césped open/women',
 }
 
+/** Subtemporada de un campeonato, o `null` si no puntúa en ninguna modalidad (indoor). */
+export const getSubseasonFromTournament = (surface: string, category: string): Subupdate | null =>
+  SUBSEASON_BY_SURFACE[`${surface}_${category}`.toLowerCase() as RankingSurface] ?? null
+
 const byMostRecent = (a: string, b: string) => getSeasonStartYear(b) - getSeasonStartYear(a)
 
 /** Temporada más reciente con al menos una subtemporada cerrada. */
@@ -154,6 +158,35 @@ export const getCloseBlockReason = (
     return `La temporada ${unfinished[0]} sigue abierta: falta cerrar la subtemporada ${next} (${SUBSEASON_NAMES[next]})`
   }
   return null
+}
+
+/**
+ * Qué hay que recalcular tras cambiar un resultado de una subtemporada:
+ * - `none`: sigue abierta y el cambio entrará al cerrarla.
+ * - `subseason`: basta con recalcularla.
+ * - `all`: su temporada está completa o hay otra posterior, así que el cambio
+ *   también afecta a los coeficientes regionales o a rankings siguientes.
+ */
+export const getPendingRecalculation = (
+  season: string,
+  subseason: Subupdate,
+  published: PublishedSeasons
+): 'none' | 'subseason' | 'all' => {
+  const closed = getLastClosedSubseason(season, published)
+  if (subseason > closed) return 'none'
+  return season === getLatestPublishedSeason(published) && closed < 4 ? 'subseason' : 'all'
+}
+
+/** Motivo por el que no se puede cerrar la temporada, o `null` si se puede. */
+export const getCloseSeasonBlockReason = (season: string, published: PublishedSeasons): string | null => {
+  const closed = getLastClosedSubseason(season, published)
+  if (closed < 4) {
+    const next = (closed + 1) as Subupdate
+    return `Antes hay que cerrar la subtemporada ${next} (${SUBSEASON_NAMES[next]}) de ${season}`
+  }
+  return season === getLatestPublishedSeason(published)
+    ? null
+    : `La temporada ${season} ya terminó. Para corregirla hay que usar «Recalcular todo»`
 }
 
 /** Mes en que termina cada subtemporada; las tres últimas caen ya en el segundo año. */

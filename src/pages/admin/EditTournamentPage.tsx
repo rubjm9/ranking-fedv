@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Save, Calendar, MapPin, Trophy, Users, Trash2, Plus, Eye, Clipboard, Copy, AlertTriangle } from 'lucide-react'
-import subseasonDetectionService from '@/services/subseasonDetectionService'
-import { markRankingDirtyAfterEdit } from '@/services/rankingStateService'
+import rankingStateService, { type EditedTournament } from '@/services/rankingStateService'
 import FormSkeleton from '@/components/ui/FormSkeleton'
 import {
   DndContext,
@@ -99,6 +98,8 @@ const EditTournamentPage: React.FC = () => {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [positions, setPositions] = useState<PositionRow[]>([])
   const [showPasteModal, setShowPasteModal] = useState(false)
+  /** El campeonato tal como está guardado, antes de editarlo. */
+  const savedTournament = useRef<EditedTournament[]>([])
   
   // Verificar si el torneo ya terminó (incluyendo el mismo día)
   const isTournamentFinished = () => {
@@ -176,22 +177,11 @@ const EditTournamentPage: React.FC = () => {
   const updateTournamentMutation = useMutation({
     mutationFn: (data: any) => tournamentsService.update(id!, data),
     onSuccess: async (_, variables) => {
-      const affectsCoefficients = variables.type === 'CE1' || variables.type === 'CE2'
-      void markRankingDirtyAfterEdit('Campeonato actualizado', { affectsCoefficients })
+      // Si cambia de temporada o modalidad, afecta tanto a la anterior como a la nueva.
+      await rankingStateService.markAfterEdit([...savedTournament.current, variables])
       queryClient.invalidateQueries({ queryKey: ['tournaments'] })
       queryClient.invalidateQueries({ queryKey: ['ranking-state'] })
-      queryClient.invalidateQueries({ queryKey: ['admin-notifications-pending'] })
       // Toast solo en handleSubmit para evitar duplicado (onSuccess + handleSubmit)
-      // Verificar si hay subtemporadas/temporadas completadas (semiautomático)
-      if (variables.season) {
-        try {
-          await subseasonDetectionService.runFullCheck(variables.season)
-          queryClient.invalidateQueries({ queryKey: ['admin-notifications-pending'] })
-        } catch (error) {
-          console.warn('Error verificando subtemporadas:', error)
-        }
-      }
-      
       navigate('/admin/tournaments')
     },
     onError: (error: any) => {
@@ -203,11 +193,10 @@ const EditTournamentPage: React.FC = () => {
   // Mutación para eliminar torneo
   const deleteTournamentMutation = useMutation({
     mutationFn: () => tournamentsService.delete(id!),
-    onSuccess: () => {
-      void markRankingDirtyAfterEdit('Campeonato eliminado', { affectsCoefficients: true })
+    onSuccess: async () => {
+      await rankingStateService.markAfterEdit(savedTournament.current)
       queryClient.invalidateQueries({ queryKey: ['tournaments'] })
       queryClient.invalidateQueries({ queryKey: ['ranking-state'] })
-      queryClient.invalidateQueries({ queryKey: ['admin-notifications-pending'] })
       toast.success('Campeonato eliminado exitosamente')
       navigate('/admin/tournaments')
     },
@@ -228,6 +217,7 @@ const EditTournamentPage: React.FC = () => {
     try {
       const response = await tournamentsService.getById(id!)
       const tournament = response.data
+      savedTournament.current = [tournament]
       
       // Convertir año a temporada (mismo formato que las opciones del select: "2021-22")
       const seasonValue = tournament.year != null
@@ -242,7 +232,7 @@ const EditTournamentPage: React.FC = () => {
         regionId: tournament.regionId || '',
         startDate: tournament.startDate ? new Date(tournament.startDate).toISOString().split('T')[0] : '',
         endDate: tournament.endDate ? new Date(tournament.endDate).toISOString().split('T')[0] : '',
-        location: tournament.location,
+        location: tournament.location ?? '',
         divisionSize: tournament.divisionSize
           ?? (tournament.type === 'CE1' || tournament.type === 'CE2' ? DEFAULT_DIVISION_SIZE : undefined),
         parentTournamentId: tournament.parentTournamentId ?? undefined
@@ -447,7 +437,7 @@ const EditTournamentPage: React.FC = () => {
 
       const result = await updateTournamentMutation.mutateAsync(tournamentData)
 
-      // Si hay posiciones, actualizarlas también (el cierre de subtemporadas se hace desde Admin > Subtemporadas)
+      // Si hay posiciones, actualizarlas también (el cierre se hace en Temporadas y ranking)
       if (positions.length > 0) {
         const positionsWithTeams = positions.filter(p => p.teamId)
         await tournamentsService.updatePositions(id!, positionsWithTeams)

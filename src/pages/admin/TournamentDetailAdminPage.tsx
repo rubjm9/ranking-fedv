@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import { tournamentsService, positionsService, Position } from '@/services/apiService'
-import { markRankingDirtyAfterEdit } from '@/services/rankingStateService'
+import rankingStateService from '@/services/rankingStateService'
 import { translateSurface, translateModality, translateTournamentType, getStatusLabel, getStatusColor } from '@/utils/translations'
 import DetailHeaderSkeleton from '@/components/ui/DetailHeaderSkeleton'
 import StatsGridSkeleton from '@/components/ui/StatsGridSkeleton'
@@ -40,11 +40,10 @@ const TournamentDetailAdminPage: React.FC = () => {
   // Mutation para eliminar torneo
   const deleteTournamentMutation = useMutation({
     mutationFn: (tournamentId: string) => tournamentsService.delete(tournamentId),
-    onSuccess: () => {
-      void markRankingDirtyAfterEdit('Campeonato eliminado', { affectsCoefficients: true })
+    onSuccess: async () => {
+      if (tournament) await rankingStateService.markAfterEdit([tournament])
       queryClient.invalidateQueries({ queryKey: ['tournaments'] })
       queryClient.invalidateQueries({ queryKey: ['ranking-state'] })
-      queryClient.invalidateQueries({ queryKey: ['admin-notifications-pending'] })
       navigate('/admin/tournaments')
     },
     onError: (error: any) => {

@@ -1,46 +1,24 @@
 import React, { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  RefreshCw,
-  CheckCircle,
-  AlertTriangle,
-  ChevronDown,
-  ChevronUp,
-  Sparkles,
-  Calculator,
-  TrendingUp,
-} from 'lucide-react'
+import { RefreshCw, CheckCircle, AlertTriangle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import rankingUpdateService, { type UpdateResult } from '@/services/rankingUpdateService'
-import seasonPointsService from '@/services/seasonPointsService'
+import { invalidateRankingQueries } from '@/utils/invalidateRankingQueries'
 
 interface RankingMaintenancePanelProps {
-  selectedSeason: string
+  disabled?: boolean
 }
 
-const RankingMaintenancePanel: React.FC<RankingMaintenancePanelProps> = ({ selectedSeason }) => {
+/** Recálculo completo: solo para corregir algo que ya estaba cerrado. */
+const RankingMaintenancePanel: React.FC<RankingMaintenancePanelProps> = ({ disabled = false }) => {
   const queryClient = useQueryClient()
   const [isRebuilding, setIsRebuilding] = useState(false)
-  const [isSyncing, setIsSyncing] = useState(false)
-  const [isRecalcCoeffs, setIsRecalcCoeffs] = useState(false)
-  const [isRegeneratingSeason, setIsRegeneratingSeason] = useState(false)
-  const [showAdvanced, setShowAdvanced] = useState(false)
   const [lastResult, setLastResult] = useState<UpdateResult | null>(null)
 
-  const invalidateCaches = () => {
-    queryClient.invalidateQueries({ queryKey: ['subseason-monitor'] })
-    queryClient.invalidateQueries({ queryKey: ['ranking-state'] })
-    queryClient.invalidateQueries({ queryKey: ['admin-notifications-pending'] })
-    queryClient.invalidateQueries({ queryKey: ['admin-dashboard-actions'] })
-    queryClient.invalidateQueries({ queryKey: ['regional-coefficients'] })
-    queryClient.invalidateQueries({ queryKey: ['ranking-optimized'] })
-    queryClient.invalidateQueries({ queryKey: ['general-ranking-optimized'] })
-  }
-
-  const handleSmartUpdate = async () => {
+  const handleRebuild = async () => {
     if (
-      !confirm(
-        '¿Ejecutar actualización inteligente? Recalcula posiciones, coeficientes regionales, puntos por temporada y rankings públicos. Puede tardar varios minutos.'
+      !window.confirm(
+        '¿Recalcular todo? Se vuelven a calcular todas las temporadas, también las cerradas, y puede cambiar el histórico. Puede tardar varios minutos.'
       )
     ) {
       return
@@ -51,141 +29,32 @@ const RankingMaintenancePanel: React.FC<RankingMaintenancePanelProps> = ({ selec
     try {
       const result = await rankingUpdateService.rebuildEverything()
       setLastResult(result)
-      if (result.success) {
-        toast.success(result.message)
-        invalidateCaches()
-      } else {
-        toast.error(result.message)
-      }
+      if (result.success) toast.success(result.message)
+      else toast.error(result.message)
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Error desconocido'
-      toast.error(message)
+      toast.error(error instanceof Error ? error.message : 'Error desconocido')
     } finally {
       setIsRebuilding(false)
-    }
-  }
-
-  const handleSyncRankingsOnly = async () => {
-    setIsSyncing(true)
-    try {
-      const result = await rankingUpdateService.syncCurrentRankingsOnly()
-      if (result.success) {
-        toast.success(result.message)
-        invalidateCaches()
-      } else {
-        toast.error(result.message)
-      }
-    } finally {
-      setIsSyncing(false)
-    }
-  }
-
-  const handleRecalcCoeffsOnly = async () => {
-    setIsRecalcCoeffs(true)
-    try {
-      const result = await rankingUpdateService.recalculateRegionalCoefficientsOnly()
-      if (result.success) {
-        toast.success(result.message)
-        invalidateCaches()
-      } else {
-        toast.error(result.message)
-      }
-    } finally {
-      setIsRecalcCoeffs(false)
-    }
-  }
-
-  const handleRegenerateSeasonOnly = async () => {
-    if (!selectedSeason) {
-      toast.error('Selecciona una temporada')
-      return
-    }
-    setIsRegeneratingSeason(true)
-    try {
-      const result = await seasonPointsService.calculateAndSaveSeasonPoints(selectedSeason)
-      if (result.success) {
-        toast.success(result.message)
-        invalidateCaches()
-      } else {
-        toast.error(result.message)
-      }
-    } finally {
-      setIsRegeneratingSeason(false)
+      invalidateRankingQueries(queryClient)
     }
   }
 
   return (
     <div className="bg-surface shadow rounded-lg p-6">
-      <h2 className="text-lg font-semibold text-content mb-2">Actualización del ranking</h2>
+      <h2 className="text-lg font-semibold text-content mb-2">Corregir temporadas cerradas</h2>
       <p className="text-sm text-content-muted mb-4">
-        Flujo recomendado tras editar campeonatos o resultados: recalcula posiciones, coeficientes
-        regionales (si afectan CE1/CE2), puntos por temporada y rankings públicos.
+        Solo hace falta si cambias un resultado de una temporada ya terminada. En el día a día basta
+        con cerrar cada subtemporada.
       </p>
-
-      <div className="rounded-xl border border-brand-strong/30 bg-brand-subtle/40 p-4 mb-4">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <Sparkles className="h-6 w-6 shrink-0 text-link mt-0.5" aria-hidden />
-            <div>
-              <h3 className="font-medium text-content">Actualización inteligente</h3>
-              <p className="text-sm text-content-muted mt-1">
-                Ejecuta los 4 pasos en orden: posiciones → coeficientes → puntos → rankings
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={handleSmartUpdate}
-            disabled={isRebuilding}
-            className="btn-primary flex items-center justify-center gap-2 shrink-0 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-4 w-4 ${isRebuilding ? 'animate-spin' : ''}`} aria-hidden />
-            {isRebuilding ? 'Actualizando...' : 'Actualización inteligente'}
-          </button>
-        </div>
-      </div>
-
       <button
         type="button"
-        onClick={() => setShowAdvanced((v) => !v)}
-        className="flex items-center gap-2 text-sm font-medium text-content-muted hover:text-link transition-colors"
-        aria-expanded={showAdvanced}
+        onClick={handleRebuild}
+        disabled={isRebuilding || disabled}
+        className="btn-outline inline-flex items-center gap-2 disabled:opacity-50"
       >
-        {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-        Opciones avanzadas
+        <RefreshCw className={`h-4 w-4 ${isRebuilding ? 'animate-spin' : ''}`} aria-hidden="true" />
+        {isRebuilding ? 'Recalculando...' : 'Recalcular todo'}
       </button>
-
-      {showAdvanced && (
-        <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
-          <button
-            type="button"
-            onClick={handleRegenerateSeasonOnly}
-            disabled={isRegeneratingSeason || !selectedSeason}
-            className="flex items-center justify-center gap-2 rounded-lg border border-line px-4 py-3 text-sm font-medium text-content hover:bg-surface-muted disabled:opacity-50 transition-colors"
-          >
-            <RefreshCw className={`h-4 w-4 ${isRegeneratingSeason ? 'animate-spin' : ''}`} />
-            Regenerar puntos (temporada)
-          </button>
-          <button
-            type="button"
-            onClick={handleRecalcCoeffsOnly}
-            disabled={isRecalcCoeffs}
-            className="flex items-center justify-center gap-2 rounded-lg border border-line px-4 py-3 text-sm font-medium text-content hover:bg-surface-muted disabled:opacity-50 transition-colors"
-          >
-            <Calculator className={`h-4 w-4 ${isRecalcCoeffs ? 'animate-spin' : ''}`} />
-            Recalcular coeficientes
-          </button>
-          <button
-            type="button"
-            onClick={handleSyncRankingsOnly}
-            disabled={isSyncing}
-            className="flex items-center justify-center gap-2 rounded-lg border border-line px-4 py-3 text-sm font-medium text-content hover:bg-surface-muted disabled:opacity-50 transition-colors"
-          >
-            <TrendingUp className={`h-4 w-4 ${isSyncing ? 'animate-spin' : ''}`} />
-            Reconstruir rankings
-          </button>
-        </div>
-      )}
 
       {lastResult && (
         <div

@@ -5,8 +5,14 @@
 
 import { supabase } from './supabaseService'
 import publishedSeasonsService from './publishedSeasonsService'
-import { getYearFromSeason } from '@/utils/tournamentUtils'
-import { SUBSEASON_NAMES } from '@/utils/subseasons'
+import { getCurrentSeasonValue, getYearFromSeason } from '@/utils/tournamentUtils'
+import {
+  SUBSEASON_NAMES,
+  getCloseSeasonBlockReason,
+  getLastClosedSubseason,
+  getPendingRecalculation,
+  getSubseasonFromTournament,
+} from '@/utils/subseasons'
 
 export type SubseasonId = 1 | 2 | 3 | 4
 
@@ -68,24 +74,12 @@ export interface SubseasonMonitorData {
   lastRankingRebuild: string | null
   /** Último recálculo de puntos en team_season_points */
   lastPointsUpdate: string | null
-  /** Si la temporada tiene ya rankings calculados (muestra "Recalcular" en vez de "Cerrar") */
-  hasBeenClosed: boolean
-  /** Por subtemporada: si ya se han calculado rankings (muestra "Recalcular" en ese botón) */
+  /** Por subtemporada: si ya está cerrada */
   subseasonClosed: Record<SubseasonId, boolean>
-}
-
-/**
- * Mapea superficie + categoría a subtemporada (1-4).
- * Igual que en EditTournamentPage: beach+mixed→1, beach+open/women→2, grass+mixed→3, grass+open/women→4.
- */
-function getSubseasonFromTournament(surface: string, category: string): SubseasonId | null {
-  const s = (surface || '').toLowerCase()
-  const c = (category || '').toLowerCase()
-  if (s === 'beach' && c === 'mixed') return 1
-  if (s === 'beach' && (c === 'open' || c === 'women')) return 2
-  if (s === 'grass' && c === 'mixed') return 3
-  if (s === 'grass' && (c === 'open' || c === 'women')) return 4
-  return null
+  /** Por subtemporada: si está cerrada pero aún se puede recalcular por separado */
+  subseasonRecalculable: Record<SubseasonId, boolean>
+  /** Motivo por el que no se puede cerrar la temporada, o null si se puede */
+  closeSeasonBlockReason: string | null
 }
 
 function pickLatestTimestamp(...dates: Array<string | null | undefined>): string | null {
@@ -163,7 +157,7 @@ async function getRankingTimestampsForSeason(season: string): Promise<RankingTim
       ...info,
       rankingsStale,
       hint: rankingsStale
-        ? 'Puntos más recientes que rankings: ejecutar "Actualizar rankings" o reconstruir'
+        ? 'Puntos más recientes que rankings: un cierre no terminó; hay que repetirlo'
         : undefined,
     })
   }
@@ -187,6 +181,11 @@ const subseasonAdminService = {
       const next = (year + 1).toString().slice(-2)
       return { value: `${year}-${next}`, label: `${year}/${year + 1}` }
     })
+  },
+
+  /** Temporada en curso: la más reciente con campeonatos, aunque aún no tenga cierres. */
+  async getSeasonInProgress(): Promise<string> {
+    return (await subseasonAdminService.getSeasonsFromDb())[0]?.value ?? getCurrentSeasonValue()
   },
 
   /**
@@ -260,15 +259,15 @@ const subseasonAdminService = {
 
     const timestampInfo = await getRankingTimestampsForSeason(season)
     const { lastUpdated, lastRankingRebuild, lastPointsUpdate } = timestampInfo
-    const hasBeenClosed = Boolean(lastRankingRebuild || lastPointsUpdate)
 
-    const lastClosed = (await publishedSeasonsService.getPublished({ fresh: true })).get(season) ?? 0
-    const subseasonClosed: Record<SubseasonId, boolean> = {
-      1: lastClosed >= 1,
-      2: lastClosed >= 2,
-      3: lastClosed >= 3,
-      4: lastClosed >= 4,
-    }
+    const published = await publishedSeasonsService.getPublished({ fresh: true })
+    const lastClosed = getLastClosedSubseason(season, published)
+    const perSubseason = (test: (id: SubseasonId) => boolean): Record<SubseasonId, boolean> => ({
+      1: test(1),
+      2: test(2),
+      3: test(3),
+      4: test(4),
+    })
 
     return {
       season,
@@ -277,8 +276,11 @@ const subseasonAdminService = {
       lastUpdated,
       lastRankingRebuild,
       lastPointsUpdate,
-      hasBeenClosed,
-      subseasonClosed
+      subseasonClosed: perSubseason((id) => id <= lastClosed),
+      subseasonRecalculable: perSubseason(
+        (id) => getPendingRecalculation(season, id, published) === 'subseason'
+      ),
+      closeSeasonBlockReason: getCloseSeasonBlockReason(season, published),
     }
   },
 

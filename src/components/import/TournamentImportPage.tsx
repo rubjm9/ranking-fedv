@@ -2,8 +2,11 @@ import React, { useState } from 'react'
 import { Upload, Download, FileText, CheckCircle, XCircle, AlertCircle } from 'lucide-react'
 import { tournamentImportService, TournamentImportRow } from '@/services/tournamentImportService'
 import toast from 'react-hot-toast'
+import { useQueryClient } from '@tanstack/react-query'
+import { invalidateRankingQueries } from '@/utils/invalidateRankingQueries'
 
 const TournamentImportPage: React.FC = () => {
+  const queryClient = useQueryClient()
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [isProcessing, setIsProcessing] = useState(false)
   const [importData, setImportData] = useState<TournamentImportRow[]>([])
@@ -46,6 +49,8 @@ const TournamentImportPage: React.FC = () => {
     try {
       const result = await tournamentImportService.importTournaments(importData)
       setImportResult(result)
+      invalidateRankingQueries(queryClient)
+      queryClient.invalidateQueries({ queryKey: ['tournaments'] })
       
       if (result.success) {
         if (result.data?.errors && result.data.errors.length > 0) {

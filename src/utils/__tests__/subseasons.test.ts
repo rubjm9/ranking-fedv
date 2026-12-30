@@ -3,11 +3,14 @@ import { ALL_RANKING_SURFACES, type Subupdate } from '@/utils/coefficientCalcula
 import {
   formatWeight,
   getCloseBlockReason,
+  getCloseSeasonBlockReason,
   getLastClosedSubseason,
   getLatestPublishedSeason,
+  getPendingRecalculation,
   getRankingWindow,
   getSeasonContribution,
   getSubseasonEndDate,
+  getSubseasonFromTournament,
   resolveSurfaceReferenceSeason,
 } from '@/utils/subseasons'
 
@@ -81,4 +84,37 @@ it('las fechas de las subtemporadas avanzan sin solaparse entre temporadas', () 
   expect(dates[0]).toBe('2024-12-31')
   expect(dates[1]).toBe('2025-03-31')
   expect([...dates].sort()).toEqual(dates)
+})
+
+describe('qué hay que recalcular tras corregir un resultado', () => {
+  const p = published({ '2025-26': 4, '2026-27': 2 })
+
+  it('nada si la subtemporada sigue abierta', () => {
+    expect(getPendingRecalculation('2026-27', 3, p)).toBe('none')
+    expect(getPendingRecalculation('2027-28', 1, p)).toBe('none')
+  })
+
+  it('solo la subtemporada si su temporada está en curso', () => {
+    expect(getPendingRecalculation('2026-27', 1, p)).toBe('subseason')
+    expect(getPendingRecalculation('2026-27', 2, p)).toBe('subseason')
+  })
+
+  it('todo si su temporada está completa', () => {
+    expect(getPendingRecalculation('2025-26', 1, p)).toBe('all')
+    expect(getPendingRecalculation('2025-26', 4, published({ '2025-26': 4 }))).toBe('all')
+  })
+
+  it('un campeonato indoor no pertenece a ninguna subtemporada', () => {
+    expect(getSubseasonFromTournament('BEACH', 'WOMEN')).toBe(2)
+    expect(getSubseasonFromTournament('GRASS', 'MIXED')).toBe(3)
+    expect(getSubseasonFromTournament('INDOOR', 'OPEN')).toBeNull()
+  })
+})
+
+describe('cierre de temporada', () => {
+  it('exige las cuatro subtemporadas y que sea la última', () => {
+    expect(getCloseSeasonBlockReason('2026-27', published({ '2025-26': 4, '2026-27': 3 }))).toContain('subtemporada 4')
+    expect(getCloseSeasonBlockReason('2026-27', published({ '2025-26': 4, '2026-27': 4 }))).toBeNull()
+    expect(getCloseSeasonBlockReason('2025-26', published({ '2025-26': 4, '2026-27': 1 }))).toContain('Recalcular todo')
+  })
 })
